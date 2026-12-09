@@ -1,17 +1,19 @@
 /**
- * Open-Meteo weather integration with transparent fallback to labelled DEMO weather data.
+ * Free, zero-key Open-Meteo Weather & Flood API integration with transparent fallback
+ * to labelled DEMO data when offline.
  * Never presents rule-based risk classifications as official government emergency warnings.
  */
 
 /**
- * Classifies logistics weather risk from rainfall (mm) and wind speed (km/h).
+ * Classifies logistics weather risk from rainfall (mm), wind speed (km/h), and river discharge (m3/s).
  * @param {number} rainfallMm
  * @param {number} windKmh
+ * @param {number} [riverDischargeM3s=0]
  * @returns {'LOW'|'MODERATE'|'HIGH'}
  */
-export function classifyWeatherRisk(rainfallMm, windKmh) {
-  if (rainfallMm >= 20 || windKmh >= 45) return 'HIGH';
-  if (rainfallMm >= 5 || windKmh >= 25) return 'MODERATE';
+export function classifyWeatherRisk(rainfallMm, windKmh, riverDischargeM3s = 0) {
+  if (rainfallMm >= 20 || windKmh >= 45 || riverDischargeM3s >= 250) return 'HIGH';
+  if (rainfallMm >= 5 || windKmh >= 25 || riverDischargeM3s >= 80) return 'MODERATE';
   return 'LOW';
 }
 
@@ -36,6 +38,7 @@ export function buildDemoWeather(zone) {
   const rainfallMm = highZone ? 14.2 : 3.4;
   const windKmh = highZone ? 28.5 : 16.2;
   const precipProb = highZone ? 72 : 25;
+  const riverDischargeM3s = highZone ? 42.5 : 14.0;
   return {
     area: zone.area,
     lat: zone.lat,
@@ -44,8 +47,9 @@ export function buildDemoWeather(zone) {
     rainfallMm,
     windKmh,
     precipProb,
+    riverDischargeM3s,
     forecastSummary: `DEMO DATA: Simulated next-hour precipitation chance ${precipProb}% with light-to-moderate coastal gusts.`,
-    riskLevel: classifyWeatherRisk(rainfallMm, windKmh),
+    riskLevel: classifyWeatherRisk(rainfallMm, windKmh, riverDischargeM3s),
     source: 'DEMO Fallback (Simulated Weather)',
     fetchedAt: new Date().toLocaleTimeString(),
     lastSuccessAt: null,
@@ -55,7 +59,7 @@ export function buildDemoWeather(zone) {
 }
 
 /**
- * Fetches live forecast data from Open-Meteo (no API key) with 5s timeout and offline fallback.
+ * Fetches free, no-key Open-Meteo Forecast + Flood River Discharge with 5s timeout.
  * @param {{area?: string, lat: number, lng: number, priority?: string}} zone
  * @param {{forceDemo?: boolean, lastSuccessAt?: string|null}} [options]
  */
@@ -67,7 +71,7 @@ export async function fetchWeatherForZone(zone, { forceDemo = false, lastSuccess
   }
 
   try {
-    const url =
+    const forecastUrl =
       `https://api.open-meteo.com/v1/forecast` +
       `?latitude=${encodeURIComponent(zone.lat)}` +
       `&longitude=${encodeURIComponent(zone.lng)}` +
@@ -75,13 +79,35 @@ export async function fetchWeatherForZone(zone, { forceDemo = false, lastSuccess
       `&hourly=precipitation_probability` +
       `&forecast_days=1`;
 
+    const floodUrl =
+      `https://flood-api.open-meteo.com/v1/flood` +
+      `?latitude=${encodeURIComponent(zone.lat)}` +
+      `&longitude=${encodeURIComponent(zone.lng)}` +
+      `&daily=river_discharge` +
+      `&forecast_days=1`;
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(url, { signal: controller.signal, referrerPolicy: 'no-referrer' });
+    const [forecastResult, floodResult] = await Promise.allSettled([
+      fetch(forecastUrl, { signal: controller.signal, referrerPolicy: 'no-referrer' }),
+      fetch(floodUrl, { signal: controller.signal, referrerPolicy: 'no-referrer' })
+    ]);
     clearTimeout(timer);
 
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+    if (forecastResult.status !== 'fulfilled' || !forecastResult.value.ok) {
+      const status = forecastResult.status === 'fulfilled' ? `HTTP ${forecastResult.value.status}` : forecastResult.reason?.message;
+      throw new Error(status || 'Weather request failed');
+    }
+
+    const data = await forecastResult.value.json();
+    let riverDischargeM3s = 0;
+    if (floodResult.status === 'fulfilled' && floodResult.value.ok) {
+      const floodJson = await floodResult.value.json();
+      const rawDischarge = floodJson?.daily?.river_discharge?.[0];
+      if (Number.isFinite(Number(rawDischarge))) {
+        riverDischargeM3s = Number(Number(rawDischarge).toFixed(1));
+      }
+    }
 
     const temperatureC = Number(data?.current?.temperature_2m ?? 28.0);
     const rainfallMm = Number(data?.current?.rain ?? 0);
@@ -97,9 +123,10 @@ export async function fetchWeatherForZone(zone, { forceDemo = false, lastSuccess
       rainfallMm,
       windKmh,
       precipProb,
-      forecastSummary: `Open-Meteo forecast: ${precipProb}% precipitation probability next hour (prototype weather risk, not an official alert).`,
-      riskLevel: classifyWeatherRisk(rainfallMm, windKmh),
-      source: 'Open-Meteo Live API',
+      riverDischargeM3s,
+      forecastSummary: `Open-Meteo live: ${precipProb}% precip. chance, river discharge ${riverDischargeM3s} m3/s (prototype risk, not an official alert).`,
+      riskLevel: classifyWeatherRisk(rainfallMm, windKmh, riverDischargeM3s),
+      source: 'Open-Meteo Forecast + Flood API',
       fetchedAt: nowTime,
       lastSuccessAt: nowTime,
       isDemo: false,

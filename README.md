@@ -24,8 +24,12 @@
 ## Technologies
 
 - **Frontend:** Vite 5, HTML5, CSS3 (`tokens.css` design system), Vanilla ES Modules JavaScript
-- **Mapping:** Leaflet 1.9 + OpenStreetMap tiles + Nominatim area search
-- **Weather:** Open-Meteo Forecast API (no API key required)
+- **Free Keyless Public APIs (zero secrets required):**
+  - **Open-Meteo Forecast API** (`api.open-meteo.com`) — live temperature, rainfall, wind, precipitation probability
+  - **Open-Meteo Flood API** (`flood-api.open-meteo.com`) — live GloFAS river discharge (`m³/s`) flood indicator
+  - **OSRM Driving Route API** (`router.project-osrm.org`) — live road-network geometry (with offline geometric detour fallback)
+  - **OpenStreetMap + Nominatim** (`tile.openstreetmap.org`, `nominatim.openstreetmap.org`) — map tiles, forward area search, and reverse area lookup
+- **Mapping:** Leaflet 1.9 + OpenStreetMap
 - **Backend / Auth (Optional):** Firebase Authentication & Cloud Firestore (`firestore.rules`)
 - **Testing:** Vitest + shared live in-browser test suite
 

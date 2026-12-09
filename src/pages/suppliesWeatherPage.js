@@ -226,7 +226,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
           <div class="card-sub"><strong>Temperature</strong><br/>${w.temperatureC} °C</div>
           <div class="card-sub"><strong>Rainfall</strong><br/>${w.rainfallMm} mm</div>
           <div class="card-sub"><strong>Wind Speed</strong><br/>${w.windKmh} km/h</div>
-          <div class="card-sub"><strong>Precip. Probability</strong><br/>${w.precipProb}%</div>
+          <div class="card-sub"><strong>Precip. &amp; River Discharge</strong><br/>${w.precipProb}% · ${w.riverDischargeM3s ?? 0} m³/s</div>
         </div>
         <div class="notice-box">${escapeHtml(w.forecastSummary)}${w.lastSuccessAt ? ` Last live update: ${escapeHtml(w.lastSuccessAt)}.` : ''}</div>
       </div>

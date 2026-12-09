@@ -87,12 +87,25 @@ export function buildMapHandlers(mapService, showToast) {
         return;
       }
       navigator.geolocation.getCurrentPosition(
-        (pos) => {
+        async (pos) => {
           const lat = Number(pos.coords.latitude.toFixed(3));
           const lng = Number(pos.coords.longitude.toFixed(3));
-          appState.mapCenter = { lat, lng, label: 'Device Approximate Area' };
+          let areaLabel = 'Device Approximate Area';
+          try {
+            const rev = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {
+              referrerPolicy: 'no-referrer'
+            });
+            if (rev.ok) {
+              const info = await rev.json();
+              const town = info?.address?.suburb || info?.address?.city || info?.address?.town;
+              if (town) areaLabel = sanitizeText(town);
+            }
+          } catch {
+            // Keep generic areaLabel offline
+          }
+          appState.mapCenter = { lat, lng, label: areaLabel };
           mapService.focus(lat, lng, 13);
-          showToast(`Centered on approximate device location (~${lat}, ${lng}).`, 'success');
+          showToast(`Centered on approximate area: ${areaLabel} (~${lat}, ${lng}).`, 'success');
           notify(false);
         },
         (err) => {
