@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RLS WORKERS — Relief Logistics Swarm</title>
+  <meta name="description" content="RLS WORKERS: Every supply. Every route. One swarm. PS 02 Autonomous Emergency Response and Supply Chain Logistics Swarm." />
+  <link rel="icon" type="image/svg+xml" href="./public/favicon.svg" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="./src/styles/tokens.css" />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link" data-i18n="skipToMain">Skip to main content</a>
+  <div id="aria-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Top Operational Status Strip -->
+  <div id="top-status-strip" class="top-status-strip" role="region" aria-label="Operational status notice"></div>
+
+  <!-- App Shell -->
+  <div class="app-shell">
+    <header id="app-header" class="app-header"></header>
+
+    <div class="shell-body">
+      <aside id="app-sidebar" class="app-sidebar" aria-label="Primary navigation"></aside>
+
+      <main id="main-content" class="app-main" tabindex="-1">
+        <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>
+        <section id="tab-console" class="tab-view active" role="tabpanel" aria-labelledby="nav-console"></section>
+        <section id="tab-map" class="tab-view" role="tabpanel" aria-labelledby="nav-map"></section>
+        <section id="tab-orders" class="tab-view" role="tabpanel" aria-labelledby="nav-orders"></section>
+        <section id="tab-supplies" class="tab-view" role="tabpanel" aria-labelledby="nav-supplies"></section>
+        <section id="tab-rbac" class="tab-view" role="tabpanel" aria-labelledby="nav-rbac"></section>
+      </main>
+    </div>
+
+    <footer id="app-footer" class="app-footer"></footer>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

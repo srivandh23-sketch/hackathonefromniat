@@ -1,0 +1,109 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function role() {
+      return request.auth.token.role;
+    }
+    function hasRole(r) {
+      return isSignedIn() && role() == r;
+    }
+    function hasAnyRole(roles) {
+      return isSignedIn() && role() in roles;
+    }
+
+    // Users: owners may read and update only their own non-role fields; Admin manages roles
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || hasRole('Admin'));
+      allow create: if isSignedIn() && request.auth.uid == userId
+        && request.resource.data.role == 'Public';
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
+      allow write: if hasRole('Admin');
+    }
+
+    // Supplies: prevent negative stock & over-reservation
+    match /supplies/{supplyId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Supplier', 'Coordinator', 'Admin'])
+        && request.resource.data.totalStock >= 0
+        && request.resource.data.reservedStock >= 0
+        && request.resource.data.reservedStock <= request.resource.data.totalStock;
+      allow delete: if hasRole('Admin');
+    }
+
+    // Relief Requests: approximate area + public landmark only (no phone/email/home address)
+    match /requests/{requestId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly([
+        'itemKey', 'itemName', 'category', 'qty', 'priority',
+        'area', 'landmark', 'description', 'lat', 'lng', 'createdAt'
+      ]) && request.resource.data.qty > 0 && request.resource.data.qty <= 1000;
+      allow update, delete: if hasAnyRole(['Coordinator', 'Admin']);
+    }
+
+    // Relief Centres: public read, Coordinator/Admin write
+    match /reliefCentres/{centreId} {
+      allow read: if true;
+      allow write: if hasAnyRole(['Coordinator', 'Admin']);
+    }
+
+    // Volunteer Profiles: public read of approximate non-personal fields only
+    match /volunteers/{volunteerId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Volunteer', 'Coordinator', 'Admin'])
+        && !request.resource.data.keys().hasAny(['phone', 'email', 'homeAddress']);
+      allow delete: if hasRole('Admin');
+    }
+
+    // Hazards: Coordinator & Admin only
+    match /hazards/{hazardId} {
+      allow read: if true;
+      allow create, update, delete: if hasAnyRole(['Coordinator', 'Admin'])
+        && request.resource.data.radiusKm > 0
+        && request.resource.data.radiusKm <= 15;
+    }
+
+    // Vehicles: approximate status & telemetry only during active delivery
+    match /vehicles/{vehicleId} {
+      allow read: if isSignedIn();
+      allow write: if hasAnyRole(['Volunteer', 'Coordinator', 'Admin']);
+    }
+
+    // Delivery Orders: strict human-in-the-loop state transitions
+    match /deliveryOrders/{orderId} {
+      allow read: if isSignedIn();
+      allow create: if hasAnyRole(['Coordinator', 'Admin'])
+        && request.resource.data.status == 'PROPOSED MATCH';
+      allow update: if (
+        (hasRole('Coordinator') && resource.data.status == 'PROPOSED MATCH'
+          && request.resource.data.status in ['COORDINATOR CONFIRMS', 'COORDINATOR REJECTED']) ||
+        (hasRole('Volunteer') && resource.data.status == 'COORDINATOR CONFIRMS'
+          && request.resource.data.status in ['VOLUNTEER ACCEPTS', 'VOLUNTEER DECLINES']) ||
+        (hasRole('Volunteer') && resource.data.status == 'VOLUNTEER ACCEPTS'
+          && request.resource.data.status == 'IN TRANSIT') ||
+        (hasAnyRole(['Volunteer', 'Coordinator']) && resource.data.status == 'IN TRANSIT'
+          && request.resource.data.status == 'DELIVERED') ||
+        hasRole('Admin')
+      );
+      allow delete: if hasRole('Admin');
+    }
+
+    // Official Sample Advisories: Admin only write
+    match /alerts/{alertId} {
+      allow read: if true;
+      allow write: if hasRole('Admin');
+    }
+
+    // Community Reports: public report creation, Coordinator/Admin verification
+    match /communityReports/{reportId} {
+      allow read: if true;
+      allow create: if request.resource.data.verified == false;
+      allow update: if hasAnyRole(['Coordinator', 'Admin'])
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flaggedCount']);
+      allow delete: if hasRole('Admin');
+    }
+  }
+}

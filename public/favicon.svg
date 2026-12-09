@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="RLS WORKERS favicon">
+  <rect width="64" height="64" rx="8" fill="#F5F0E6"/>
+  <polygon points="32,6 56,19 56,45 32,58 8,45 8,19" fill="#FFFDF8" stroke="#B5472B" stroke-width="4" stroke-linejoin="round"/>
+  <text x="32" y="37" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="#1C2226" letter-spacing="1">RLS</text>
+  <polyline points="20,50 34,44 48,49" fill="none" stroke="#E3A72F" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
