@@ -1,7 +1,8 @@
 import { haversineKm, toLocalKm, toLatLng } from '../utils/distance.js';
+import { getWeatherConvoySpeedKmh } from '../services/weatherService.js';
 
 /**
- * AGENT 4: Hazard & Route Safety Agent
+ * AGENT 4: Compass (Hazard & Route Safety Agent)
  * Evaluates circular hazard intersections and generates geometric clearance detours.
  * IMPORTANT: Without an external routing API, this outputs a geometric prototype corridor,
  * not a verified road-network route. Always verify with local authorities.
@@ -11,6 +12,14 @@ export const DEFAULT_CLEARANCE_BUFFER_KM = 0.55;
 export const HazardRouteSafetyAgent = {
   name: 'Hazard & Route Safety Agent',
 
+  /**
+   * Tests whether planar segment AB intersects circle (C, radiusKm + bufferKm).
+   * @param {{x: number, y: number}} A
+   * @param {{x: number, y: number}} B
+   * @param {{x: number, y: number}} C
+   * @param {number} radiusKm
+   * @param {number} [bufferKm=0.05]
+   */
   segmentIntersectsCircle(A, B, C, radiusKm, bufferKm = 0.05) {
     const abx = B.x - A.x;
     const aby = B.y - A.y;
@@ -26,8 +35,8 @@ export const HazardRouteSafetyAgent = {
   },
 
   /**
-   * Optional road routing hook when VITE_ROUTING_API_URL is configured;
-   * otherwise builds geometric detour waypoints around circular hazard zones.
+   * Builds geometric detour waypoints around circular hazard zones and estimates ETA
+   * using weather-adjusted convoy speed.
    */
   computePrototypeRoute(origin, dest, hazards = [], options = {}) {
     const clearanceBufferKm = options.clearanceBufferKm ?? DEFAULT_CLEARANCE_BUFFER_KM;
@@ -94,7 +103,7 @@ export const HazardRouteSafetyAgent = {
       distanceKm += haversineKm(waypoints[i].lat, waypoints[i].lng, waypoints[i + 1].lat, waypoints[i + 1].lng);
     }
     distanceKm = Number(distanceKm.toFixed(2));
-    const speedKmh = weatherRisk === 'HIGH' ? 22 : weatherRisk === 'MODERATE' ? 28 : 35;
+    const speedKmh = getWeatherConvoySpeedKmh(weatherRisk);
     const etaMin = Math.max(3, Math.round((distanceKm / speedKmh) * 60));
 
     return {
@@ -102,12 +111,16 @@ export const HazardRouteSafetyAgent = {
       avoidedHazards,
       distanceKm,
       etaMin,
+      speedKmh,
       clearanceBufferKm,
       routeTypeLabel: 'Geometric Prototype Route (not a road-network engine)',
       disclaimer: 'Prototype – verify with local authorities'
     };
   },
 
+  /**
+   * Computes prototype safety corridors for all nearby candidate suppliers.
+   */
   run(request, nearbySuppliers, hazards, weatherRisk) {
     const routesBySupplyId = new Map();
     const allAvoided = new Set();

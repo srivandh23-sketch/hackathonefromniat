@@ -13,6 +13,14 @@ service cloud.firestore {
     function hasAnyRole(roles) {
       return isSignedIn() && role() in roles;
     }
+    function validCoords(data) {
+      return data.lat is number && data.lng is number
+        && data.lat >= -90 && data.lat <= 90
+        && data.lng >= -180 && data.lng <= 180;
+    }
+    function noPrivateContact(data) {
+      return !data.keys().hasAny(['phone', 'email', 'homeAddress', 'mobile']);
+    }
 
     // Users: owners may read and update only their own non-role fields; Admin manages roles
     match /users/{userId} {
@@ -28,6 +36,10 @@ service cloud.firestore {
     match /supplies/{supplyId} {
       allow read: if true;
       allow create, update: if hasAnyRole(['Supplier', 'Coordinator', 'Admin'])
+        && validCoords(request.resource.data)
+        && noPrivateContact(request.resource.data)
+        && request.resource.data.totalStock is int
+        && request.resource.data.reservedStock is int
         && request.resource.data.totalStock >= 0
         && request.resource.data.reservedStock >= 0
         && request.resource.data.reservedStock <= request.resource.data.totalStock;
@@ -40,36 +52,48 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly([
         'itemKey', 'itemName', 'category', 'qty', 'priority',
         'area', 'landmark', 'description', 'lat', 'lng', 'createdAt'
-      ]) && request.resource.data.qty > 0 && request.resource.data.qty <= 1000;
+      ])
+        && validCoords(request.resource.data)
+        && request.resource.data.area is string && request.resource.data.area.size() <= 80
+        && request.resource.data.landmark is string && request.resource.data.landmark.size() <= 80
+        && request.resource.data.qty is int && request.resource.data.qty > 0 && request.resource.data.qty <= 1000;
       allow update, delete: if hasAnyRole(['Coordinator', 'Admin']);
     }
 
     // Relief Centres: public read, Coordinator/Admin write
     match /reliefCentres/{centreId} {
       allow read: if true;
-      allow write: if hasAnyRole(['Coordinator', 'Admin']);
+      allow write: if hasAnyRole(['Coordinator', 'Admin'])
+        && validCoords(request.resource.data)
+        && noPrivateContact(request.resource.data);
     }
 
     // Volunteer Profiles: public read of approximate non-personal fields only
     match /volunteers/{volunteerId} {
       allow read: if true;
       allow create, update: if hasAnyRole(['Volunteer', 'Coordinator', 'Admin'])
-        && !request.resource.data.keys().hasAny(['phone', 'email', 'homeAddress']);
+        && validCoords(request.resource.data)
+        && noPrivateContact(request.resource.data);
       allow delete: if hasRole('Admin');
     }
 
     // Hazards: Coordinator & Admin only
     match /hazards/{hazardId} {
       allow read: if true;
-      allow create, update, delete: if hasAnyRole(['Coordinator', 'Admin'])
+      allow create, update: if hasAnyRole(['Coordinator', 'Admin'])
+        && validCoords(request.resource.data)
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.radiusKm is number
         && request.resource.data.radiusKm > 0
         && request.resource.data.radiusKm <= 15;
+      allow delete: if hasRole('Admin') || hasRole('Coordinator');
     }
 
     // Vehicles: approximate status & telemetry only during active delivery
     match /vehicles/{vehicleId} {
       allow read: if isSignedIn();
-      allow write: if hasAnyRole(['Volunteer', 'Coordinator', 'Admin']);
+      allow write: if hasAnyRole(['Volunteer', 'Coordinator', 'Admin'])
+        && validCoords(request.resource.data);
     }
 
     // Delivery Orders: strict human-in-the-loop state transitions
@@ -100,7 +124,9 @@ service cloud.firestore {
     // Community Reports: public report creation, Coordinator/Admin verification
     match /communityReports/{reportId} {
       allow read: if true;
-      allow create: if request.resource.data.verified == false;
+      allow create: if request.resource.data.verified == false
+        && noPrivateContact(request.resource.data)
+        && request.resource.data.text is string && request.resource.data.text.size() <= 140;
       allow update: if hasAnyRole(['Coordinator', 'Admin'])
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flaggedCount']);
       allow delete: if hasRole('Admin');

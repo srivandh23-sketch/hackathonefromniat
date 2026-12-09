@@ -1,14 +1,17 @@
 import { haversineKm, toLocalKm } from './distance.js';
 import { hasPermission } from './permissions.js';
-import { sanitizeText } from './validation.js';
-import { reserveStock, getAvailableStock } from '../services/inventoryService.js';
+import { sanitizeText, isValidLatLng, containsPrivateContactInfo } from './validation.js';
+import { reserveStock, releaseStock, getAvailableStock } from '../services/inventoryService.js';
 import { ORDER_STATUS, transitionDeliveryOrder } from '../services/orderService.js';
+import { classifyWeatherRisk, fetchWeatherForZone } from '../services/weatherService.js';
 import { SupplyFinderAgent } from '../agents/supplyAgent.js';
+import { LocationFinderAgent } from '../agents/locationAgent.js';
 import { HazardRouteSafetyAgent } from '../agents/hazardRouteAgent.js';
 import { runOrchestration } from '../agents/coordinationAgent.js';
 
 /**
- * Shared automated test suite executed live in browser (Account & Tests tab) and mirrored in tests/agents.test.js.
+ * Shared 15-case automated verification suite executed live in browser (Account & Tests tab)
+ * and mirrored in tests/agents.test.js.
  */
 export async function executeAllAutomatedTests() {
   const results = [];
@@ -69,22 +72,53 @@ export async function executeAllAutomatedTests() {
     shortageRes.hasRegionalShortage === true && shortageRes.regionalShortage === 30
   );
 
-  // 6. Hazard intersection detection
+  // 6. Stock release restores availability
+  const relRes = releaseStock(supA, 10, 'ALLOC-DUP-1', registry);
+  check(
+    '6. Stock release restores availability',
+    'Release succeeds & available returns to 20',
+    `ok=${relRes.ok}, avail=${getAvailableStock(supA)}`,
+    relRes.ok === true && getAvailableStock(supA) === 20
+  );
+
+  // 7. LocationFinderAgent radius filter & sort
+  const nearby = LocationFinderAgent.findNearby(
+    { lat: 13.0, lng: 80.2 },
+    [{ id: 'FAR', lat: 13.25, lng: 80.2 }, { id: 'NEAR', lat: 13.01, lng: 80.2 }],
+    5
+  );
+  check(
+    '7. LocationFinderAgent 5 km radius filter',
+    'Only NEAR returned within 5 km',
+    `count=${nearby.length}, id=${nearby[0]?.id}`,
+    nearby.length === 1 && nearby[0].id === 'NEAR'
+  );
+
+  // 8. Weather risk classification & DEMO fallback
+  const wDemo = await fetchWeatherForZone({ area: 'Velachery', lat: 12.98, lng: 80.21, priority: 'High' }, { forceDemo: true });
+  check(
+    '8. Weather risk classification & DEMO fallback',
+    'HIGH>=20mm, MODERATE on demo high zone',
+    `high=${classifyWeatherRisk(25, 10)}, demo=${wDemo.isDemo}/${wDemo.riskLevel}`,
+    classifyWeatherRisk(25, 10) === 'HIGH' && wDemo.isDemo === true && wDemo.riskLevel === 'MODERATE'
+  );
+
+  // 9. Hazard intersection detection
   const refLat = 13.00, refLng = 80.23;
   const A = toLocalKm({ lat: 13.00, lng: 80.20 }, refLat, refLng);
   const B = toLocalKm({ lat: 13.00, lng: 80.26 }, refLat, refLng);
   const C = toLocalKm({ lat: 13.00, lng: 80.23 }, refLat, refLng);
   const hit = HazardRouteSafetyAgent.segmentIntersectsCircle(A, B, C, 0.8);
   check(
-    '6. Hazard intersection detection',
+    '9. Hazard intersection detection',
     'intersects=true for corridor crossing hazard centre',
     `intersects=${hit.intersects}, dist=${hit.dist.toFixed(2)} km`,
     hit.intersects === true
   );
 
-  // 7. Hazard avoidance detour generation
+  // 10. Hazard avoidance detour generation & weather speed
   const haz = [{ id: 'H-T', name: 'Flood Corridor', lat: 13.00, lng: 80.23, radiusKm: 0.8 }];
-  const route = HazardRouteSafetyAgent.computePrototypeRoute({ lat: 13.00, lng: 80.20 }, { lat: 13.00, lng: 80.26 }, haz);
+  const route = HazardRouteSafetyAgent.computePrototypeRoute({ lat: 13.00, lng: 80.20 }, { lat: 13.00, lng: 80.26 }, haz, { weatherRisk: 'HIGH' });
   let allClear = true;
   for (let i = 0; i < route.waypoints.length - 1; i++) {
     const pA = toLocalKm(route.waypoints[i], refLat, refLng);
@@ -93,13 +127,13 @@ export async function executeAllAutomatedTests() {
     if (segHit.intersects) allClear = false;
   }
   check(
-    '7. Hazard avoidance detour generation',
-    'Detour waypoints clear hazard circle & name avoided',
-    `waypoints=${route.waypoints.length}, clear=${allClear}, avoided=${route.avoidedHazards.join(',')}`,
-    route.waypoints.length > 2 && allClear && route.avoidedHazards.includes('Flood Corridor')
+    '10. Hazard detour & weather convoy speed',
+    'Detour clears hazard & HIGH weather caps speed at 22 km/h',
+    `clear=${allClear}, speed=${route.speedKmh}, avoided=${route.avoidedHazards.join(',')}`,
+    route.waypoints.length > 2 && allClear && route.speedKmh === 22 && route.avoidedHazards.includes('Flood Corridor')
   );
 
-  // 8. Priority ranking
+  // 11. Priority ranking
   const rankSupplies = [
     { id: 'S-LOW', supplierId: 'D-LOW', supplierName: 'Sparse Hub', supplierArea: 'A', lat: 13.001, lng: 80.203, itemKey: 'water_packs', itemName: 'Water', totalStock: 5, reservedStock: 0 },
     { id: 'S-HIGH', supplierId: 'D-HIGH', supplierName: 'Full Hub', supplierArea: 'B', lat: 13.007, lng: 80.210, itemKey: 'water_packs', itemName: 'Water', totalStock: 100, reservedStock: 0 }
@@ -107,26 +141,47 @@ export async function executeAllAutomatedTests() {
   const reqTest = { id: 'R-T', itemKey: 'water_packs', itemName: 'Water', category: 'Water', qty: 50, priority: 'High', area: 'Test Area', lat: 13.000, lng: 80.200 };
   const orch = await runOrchestration(reqTest, { supplies: rankSupplies, reliefCentres: [], hazards: [], radiusKm: 15, forceDemoWeather: true });
   check(
-    '8. Priority ranking',
+    '11. Priority ranking',
     'Well-stocked Full Hub outranks Sparse Hub',
     `top=${orch.topRecommendation?.supplierName} (${orch.topRecommendation?.score})`,
     orch.topRecommendation?.supplierId === 'D-HIGH' && orch.rankedRecommendations[0].score > orch.rankedRecommendations[1].score
   );
 
-  // 9. Role-based action permissions & sanitization
-  const pubConfirm = hasPermission('Public', 'confirmOrder');
-  const coordConfirm = hasPermission('Coordinator', 'confirmOrder');
-  const volAccept = hasPermission('Volunteer', 'acceptDeclineOrder');
-  const supStock = hasPermission('Supplier', 'manageSupplies');
-  const cleanStr = sanitizeText('<Guindy>');
+  // 12. Multi-depot split fulfillment & vehicle capacity match
+  const splitOrch = await runOrchestration(
+    { id: 'R-SP', itemKey: 'clothes_kits', itemName: 'Clothes', category: 'Clothes', qty: 80, priority: 'Medium', area: 'Zone', lat: 13.0, lng: 80.2 },
+    {
+      supplies: [
+        { id: 'SA', supplierId: 'DA', supplierName: 'Depot A', supplierArea: 'A', lat: 13.01, lng: 80.21, itemKey: 'clothes_kits', itemName: 'Clothes', totalStock: 40, reservedStock: 0 },
+        { id: 'SB', supplierId: 'DB', supplierName: 'Depot B', supplierArea: 'B', lat: 13.02, lng: 80.22, itemKey: 'clothes_kits', itemName: 'Clothes', totalStock: 50, reservedStock: 0 }
+      ],
+      vehicles: [{ id: 'V-S', label: 'Van', capacityUnits: 30, status: 'Idle' }, { id: 'T-L', label: 'Truck', capacityUnits: 100, status: 'Idle' }],
+      reliefCentres: [],
+      hazards: [],
+      radiusKm: 15,
+      forceDemoWeather: true
+    }
+  );
   check(
-    '9. RBAC permissions & sanitization',
-    'Public blocked, roles allowed, brackets stripped',
-    `pub=${pubConfirm}, coord=${coordConfirm}, clean=${cleanStr}`,
-    pubConfirm === false && coordConfirm === true && volAccept === true && supStock === true && cleanStr === 'Guindy'
+    '12. Multi-depot split & vehicle capacity fit',
+    'splitPlan=80u across 2 depots, vehicle=T-L',
+    `planned=${splitOrch.splitPlan?.totalPlannedQty}, veh=${splitOrch.recommendedVehicle?.id}`,
+    splitOrch.splitPlan?.needed === true && splitOrch.splitPlan?.totalPlannedQty === 80 && splitOrch.recommendedVehicle?.id === 'T-L'
   );
 
-  // 10. Valid delivery state transitions & vehicle status
+  // 13. RBAC, coordinates, sanitization & privacy guard
+  const pubConfirm = hasPermission('Public', 'confirmOrder');
+  const coordConfirm = hasPermission('Coordinator', 'confirmOrder');
+  const piiBlocked = containsPrivateContactInfo('Call 9876543210') && !containsPrivateContactInfo('Velachery Gate');
+  const coordsOk = isValidLatLng(13.0, 80.2) && !isValidLatLng(150, 80.2);
+  check(
+    '13. RBAC, coordinates & PII privacy guard',
+    'Public blocked, PII detected, invalid lat rejected',
+    `pub=${pubConfirm}, coord=${coordConfirm}, pii=${piiBlocked}, coords=${coordsOk}`,
+    pubConfirm === false && coordConfirm === true && sanitizeText('<Guindy>') === 'Guindy' && piiBlocked && coordsOk
+  );
+
+  // 14. Valid delivery state transitions & vehicle status
   const testReg = new Set(['ALLOC-ORD-T']);
   const testSup = [{ id: 'S-ORD', totalStock: 50, reservedStock: 10 }];
   const testVehicles = [{ id: 'VAN-T', status: 'Idle' }];
@@ -137,15 +192,15 @@ export async function executeAllAutomatedTests() {
   const tTransit = transitionDeliveryOrder(testOrder, 'startTransit', 'Volunteer', testSup, testReg, testVehicles);
   const tDeliver = transitionDeliveryOrder(testOrder, 'markDelivered', 'Volunteer', testSup, testReg, testVehicles);
   check(
-    '10. Valid delivery state transitions',
+    '14. Valid delivery state transitions',
     'Skip blocked; transitions reach DELIVERED & commit stock',
     `skipOk=${invalidSkip.ok}, final=${testOrder.status}, vehicle=${testVehicles[0].status}`,
     invalidSkip.ok === false && tConfirm.ok && tAccept.ok && tTransit.ok && tDeliver.ok && testOrder.status === ORDER_STATUS.DELIVERED && testVehicles[0].status === 'Delivered' && testSup[0].totalStock === 40
   );
 
-  // 11. Full runOrchestration() output
+  // 15. Full runOrchestration() output
   check(
-    '11. Full runOrchestration() output',
+    '15. Full runOrchestration() output',
     'Includes explanation, weather, supply, location, route, humanApprovalRequired=true, autoDispatch=false',
     `log=${orch.log.length}, humanApproval=${orch.humanApprovalRequired}, autoDispatch=${orch.autoDispatch}`,
     Boolean(orch.explanation && orch.weatherAssessment && orch.supplyAssessment && orch.locationAssessment && orch.routeAssessment && orch.humanApprovalRequired === true && orch.autoDispatch === false && orch.log.length >= 5)

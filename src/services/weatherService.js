@@ -2,12 +2,34 @@
  * Open-Meteo weather integration with transparent fallback to labelled DEMO weather data.
  * Never presents rule-based risk classifications as official government emergency warnings.
  */
+
+/**
+ * Classifies logistics weather risk from rainfall (mm) and wind speed (km/h).
+ * @param {number} rainfallMm
+ * @param {number} windKmh
+ * @returns {'LOW'|'MODERATE'|'HIGH'}
+ */
 export function classifyWeatherRisk(rainfallMm, windKmh) {
   if (rainfallMm >= 20 || windKmh >= 45) return 'HIGH';
   if (rainfallMm >= 5 || windKmh >= 25) return 'MODERATE';
   return 'LOW';
 }
 
+/**
+ * Returns recommended prototype convoy speed (km/h) for a given weather risk level.
+ * @param {'LOW'|'MODERATE'|'HIGH'} riskLevel
+ * @returns {number}
+ */
+export function getWeatherConvoySpeedKmh(riskLevel) {
+  if (riskLevel === 'HIGH') return 22;
+  if (riskLevel === 'MODERATE') return 28;
+  return 35;
+}
+
+/**
+ * Builds labelled simulated DEMO weather when live Open-Meteo is offline or forced.
+ * @param {{area?: string, lat: number, lng: number, priority?: string}} zone
+ */
 export function buildDemoWeather(zone) {
   const highZone = zone.priority === 'High' && zone.lat < 13.0;
   const temperatureC = highZone ? 27.4 : 29.8;
@@ -32,6 +54,11 @@ export function buildDemoWeather(zone) {
   };
 }
 
+/**
+ * Fetches live forecast data from Open-Meteo (no API key) with 5s timeout and offline fallback.
+ * @param {{area?: string, lat: number, lng: number, priority?: string}} zone
+ * @param {{forceDemo?: boolean, lastSuccessAt?: string|null}} [options]
+ */
 export async function fetchWeatherForZone(zone, { forceDemo = false, lastSuccessAt = null } = {}) {
   if (forceDemo) {
     const demo = buildDemoWeather(zone);
@@ -50,7 +77,7 @@ export async function fetchWeatherForZone(zone, { forceDemo = false, lastSuccess
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await fetch(url, { signal: controller.signal, referrerPolicy: 'no-referrer' });
     clearTimeout(timer);
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

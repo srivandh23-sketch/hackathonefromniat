@@ -25,7 +25,7 @@ export function renderSidebar(container, state, onTabChange) {
 
   container.innerHTML = `
     <div class="sidebar-section-label">${escapeHtml(dict.navGroupLabel)}</div>
-    <div role="tablist" aria-label="Dashboard sections" style="display:contents;">
+    <div role="tablist" aria-label="Dashboard sections" class="sidebar-tablist">
       ${tabs.map((t) => `
         <button
           id="nav-${t.id}"

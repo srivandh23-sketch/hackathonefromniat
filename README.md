@@ -55,6 +55,8 @@ relieflink-swarm/
 │   │   ├── header.js            # Brand mark, role selector, EN/Tamil switcher
 │   │   ├── sidebar.js           # Desktop sidebar / mobile bottom tab bar
 │   │   └── footer.js            # Prototype & emergency services disclaimer
+│   ├── controllers/
+│   │   └── actionHandlers.js    # Modular view controllers & privacy validation
 │   ├── data/
 │   │   └── demoData.js          # Fictional DEMO DATA across all collections
 │   ├── pages/
@@ -140,8 +142,8 @@ npm run build     # Build production dist/ bundle
 
 ## Testing
 
-- **Vitest (`tests/agents.test.js`):** 11 unit tests covering Haversine distance, supply matching, zero-negative-stock, duplicate allocation prevention, shortage detection, hazard intersection & detour clearance, priority ranking, RBAC & input sanitization, order state transitions + fleet statuses, and full `runOrchestration()` output.
-- **In-Browser Runner:** Mirrors all 11 checks live inside the **Account & Tests** tab.
+- **Vitest (`tests/agents.test.js`):** 15 unit tests covering Haversine distance, supply matching, zero-negative-stock, duplicate allocation prevention, stock release, radius filtering, weather risk classification, hazard intersection & detour clearance, priority ranking, multi-depot split & vehicle capacity fit, RBAC & PII privacy guard, order state transitions + fleet statuses, and full `runOrchestration()` output.
+- **In-Browser Runner:** Mirrors all 15 checks live inside the **Account & Tests** tab.
 
 ## Assumptions, Limitations & Future Improvements
 

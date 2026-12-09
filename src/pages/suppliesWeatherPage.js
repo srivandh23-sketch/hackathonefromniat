@@ -13,7 +13,7 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || hasRole('Admin'));
-      allow create, update: if isSignedIn() && request.auth.uid == userId
+      allow update: if isSignedIn() && request.auth.uid == userId
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
       allow write: if hasRole('Admin');
     }
@@ -44,6 +44,11 @@ const filterState = {
   stockStatus: 'ALL'
 };
 
+/**
+ * Renders Smart Resource Inventory, Relief Centre Management, Help Requests,
+ * Nimbus Weather Monitor, separated Official Sample Notices vs Community Reports,
+ * Preparedness Checklist, and Firestore Rules preview.
+ */
 export function renderSuppliesWeatherPage(container, state, handlers) {
   const dict = I18N[state.lang];
   const canManageSupplies = hasPermission(state.role, 'manageSupplies');
@@ -66,24 +71,23 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
   const checkedCount = state.checklist.filter((c) => c.checked).length;
 
   container.innerHTML = `
-    <!-- A. SMART RESOURCE INVENTORY -->
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card mb-md">
       <div class="card-header">
         <div>
-          <h2 class="card-title">${icon('box', 16)} Smart Resource Inventory (DEMO DATA)</h2>
+          <h2 class="card-title">${icon('box', 16)} ${escapeHtml(dict.inventoryTitle)}</h2>
           <p class="card-subtitle">Tracks Food, Water, Clothes, and First Aid with timestamps. Prevents negative stock and double allocation.</p>
         </div>
         <span class="badge badge-river">Supplier / Coordinator / Admin</span>
       </div>
 
-      <div class="toolbar" style="margin-bottom:12px;">
-        <div style="flex:1; min-width:190px;">
+      <div class="toolbar mb-sm">
+        <div class="flex-1 min-w-sm">
           <label for="sup-search" class="sr-only">Search supplies</label>
           <input id="sup-search" class="input" type="text" value="${escapeHtml(filterState.search)}" placeholder="Search item, supplier, or area..." />
         </div>
         <div>
           <label for="sup-cat-filter" class="sr-only">Filter category</label>
-          <select id="sup-cat-filter" class="select" style="width:auto;">
+          <select id="sup-cat-filter" class="select w-auto">
             <option value="ALL" ${filterState.category === 'ALL' ? 'selected' : ''}>All Categories</option>
             <option value="Water" ${filterState.category === 'Water' ? 'selected' : ''}>Water</option>
             <option value="Food" ${filterState.category === 'Food' ? 'selected' : ''}>Food</option>
@@ -93,7 +97,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
         </div>
         <div>
           <label for="sup-status-filter" class="sr-only">Filter stock status</label>
-          <select id="sup-status-filter" class="select" style="width:auto;">
+          <select id="sup-status-filter" class="select w-auto">
             <option value="ALL" ${filterState.stockStatus === 'ALL' ? 'selected' : ''}>All Stock Statuses</option>
             <option value="In Stock" ${filterState.stockStatus === 'In Stock' ? 'selected' : ''}>In Stock</option>
             <option value="Low Stock" ${filterState.stockStatus === 'Low Stock' ? 'selected' : ''}>Low Stock</option>
@@ -102,19 +106,20 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
         </div>
       </div>
 
-      <div class="table-wrap" style="margin-bottom:14px;">
+      <div class="table-wrap mb-sm">
         <table>
+          <caption class="sr-only">Regional supplier resource inventory</caption>
           <thead>
             <tr>
-              <th>Item Name</th>
-              <th>Category</th>
-              <th>Area</th>
-              <th>Total</th>
-              <th>Reserved</th>
-              <th>Available</th>
-              <th>Last Updated</th>
-              <th>Status</th>
-              <th>Replenish</th>
+              <th scope="col">Item Name</th>
+              <th scope="col">Category</th>
+              <th scope="col">Area</th>
+              <th scope="col">Total</th>
+              <th scope="col">Reserved</th>
+              <th scope="col">Available</th>
+              <th scope="col">Last Updated</th>
+              <th scope="col">Status</th>
+              <th scope="col">Replenish</th>
             </tr>
           </thead>
           <tbody>
@@ -133,7 +138,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
                   <td>${escapeHtml(s.updatedAt)}</td>
                   <td><span class="badge ${badge}">${escapeHtml(status)}</span></td>
                   <td>
-                    <button type="button" class="btn btn-secondary btn-sm sup-restock-btn" data-id="${s.id}" ${canManageSupplies ? '' : 'disabled'}>+10 Restock</button>
+                    <button type="button" class="btn btn-secondary btn-sm sup-restock-btn" data-id="${escapeHtml(s.id)}" ${canManageSupplies ? '' : 'disabled'}>+10 Restock</button>
                   </td>
                 </tr>
               `;
@@ -143,7 +148,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
       </div>
 
       <form id="add-supply-form" class="card-sub">
-        <strong style="display:block; margin-bottom:8px;">Add Supply Offer / Inventory Listing</strong>
+        <strong class="label-strong">Add Supply Offer / Inventory Listing</strong>
         <div class="grid-3">
           <div class="form-row">
             <label for="add-sup-name">Item Name</label>
@@ -164,20 +169,19 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
           </div>
         </div>
         <div class="toolbar">
-          <div class="form-row" style="width:160px; margin-bottom:0;">
+          <div class="form-row w-160">
             <label for="add-sup-qty">Initial Stock Quantity</label>
             <input id="add-sup-qty" class="input" type="number" min="1" max="1000" value="40" required />
           </div>
-          <button type="submit" class="btn btn-primary" style="align-self:flex-end;" ${canManageSupplies ? '' : 'disabled title="Supplier, Coordinator, or Admin role required"'}>Add Supply Listing</button>
+          <button type="submit" class="btn btn-primary align-end" ${canManageSupplies ? '' : 'disabled title="Supplier, Coordinator, or Admin role required"'}>Add Supply Listing</button>
         </div>
       </form>
     </div>
 
-    <!-- B. RELIEF CENTRE MANAGEMENT -->
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card mb-md">
       <div class="card-header">
         <div>
-          <h3 class="card-title">${icon('building', 16)} Relief Centre Management</h3>
+          <h3 class="card-title">${icon('building', 16)} ${escapeHtml(dict.centresTitle)}</h3>
           <p class="card-subtitle">Verified centres show public address, facilities, accessibility, and capacity. Unverified capacity remains hidden.</p>
         </div>
         <span class="badge badge-palm">Coordinator Updates</span>
@@ -187,7 +191,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
           const statusBadge = c.status === 'Open' ? 'badge-palm' : c.status === 'Near Capacity' ? 'badge-turmeric' : 'badge-alert';
           return `
             <article class="card-sub">
-              <div class="toolbar" style="justify-content:space-between; margin-bottom:6px;">
+              <div class="toolbar justify-between mb-xs">
                 <strong>${escapeHtml(c.name)}</strong>
                 <div class="toolbar">
                   <span class="badge ${c.verified ? 'badge-palm' : 'badge-turmeric'}">${c.verified ? 'Verified' : 'Unverified'}</span>
@@ -197,13 +201,13 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
               <div class="agent-kv"><strong>Public Address:</strong> ${escapeHtml(c.publicAddress || c.area)}</div>
               <div class="agent-kv"><strong>Facilities:</strong> ${escapeHtml((c.facilities || []).join(', '))}</div>
               <div class="agent-kv"><strong>Accessibility:</strong> ${escapeHtml(c.accessibility || 'Standard entry')}</div>
-              <div class="agent-kv" style="margin-bottom:8px;">
+              <div class="agent-kv mb-sm">
                 <strong>Capacity:</strong> ${c.verified ? `${c.occupancy} / ${c.capacity} people` : 'Hidden until coordinator verification'} ·
                 <strong>Updated:</strong> ${escapeHtml(c.updatedAt || 'Today')}
               </div>
               <div class="toolbar">
-                <button type="button" class="btn btn-secondary btn-sm rc-cycle-status-btn" data-id="${c.id}" ${canManageCentres ? '' : 'disabled'}>Cycle Status</button>
-                ${!c.verified ? `<button type="button" class="btn btn-accent btn-sm rc-verify-btn" data-id="${c.id}" ${canManageCentres ? '' : 'disabled'}>Verify Centre</button>` : ''}
+                <button type="button" class="btn btn-secondary btn-sm rc-cycle-status-btn" data-id="${escapeHtml(c.id)}" ${canManageCentres ? '' : 'disabled'}>Cycle Status</button>
+                ${!c.verified ? `<button type="button" class="btn btn-accent btn-sm rc-verify-btn" data-id="${escapeHtml(c.id)}" ${canManageCentres ? '' : 'disabled'}>Verify Centre</button>` : ''}
               </div>
             </article>
           `;
@@ -211,8 +215,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
       </div>
     </div>
 
-    <!-- C. RELIEF REQUESTS + D. WEATHER MONITOR -->
-    <div class="grid-2" style="margin-bottom:16px;">
+    <div class="grid-2 mb-md">
       <div class="card">
         <div class="card-header">
           <div>
@@ -258,7 +261,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
             </div>
             <div class="form-row">
               <label for="new-req-lat">Approx. Latitude / Longitude</label>
-              <div style="display:flex; gap:6px;">
+              <div class="flex-row gap-xs">
                 <input id="new-req-lat" class="input" type="number" step="0.001" value="12.981" required aria-label="Approximate latitude" />
                 <input id="new-req-lng" class="input" type="number" step="0.001" value="80.218" required aria-label="Approximate longitude" />
               </div>
@@ -280,7 +283,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
           </div>
           <span class="badge ${w.riskLevel === 'HIGH' ? 'badge-alert' : w.riskLevel === 'MODERATE' ? 'badge-turmeric' : 'badge-palm'}">${escapeHtml(w.riskLevel)} RISK</span>
         </div>
-        <div class="toolbar" style="margin-bottom:12px;">
+        <div class="toolbar mb-sm">
           <button id="weather-fetch-btn" type="button" class="btn btn-primary" ${state.weatherLoading ? 'disabled' : ''}>
             ${icon('refresh', 15)}
             <span>${state.weatherLoading ? 'Fetching...' : 'Fetch Live Weather'}</span>
@@ -289,7 +292,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
             Offline / DEMO Fallback: ${state.demoWeatherMode ? 'ON' : 'OFF'}
           </button>
         </div>
-        <div class="grid-2" style="gap:8px; margin-bottom:10px;">
+        <div class="grid-2 gap-sm mb-sm">
           <div class="card-sub"><strong>Temperature</strong><br/>${w.temperatureC} °C</div>
           <div class="card-sub"><strong>Rainfall</strong><br/>${w.rainfallMm} mm</div>
           <div class="card-sub"><strong>Wind Speed</strong><br/>${w.windKmh} km/h</div>
@@ -299,8 +302,7 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
       </div>
     </div>
 
-    <!-- E. ALERTS (STRICTLY SEPARATED) -->
-    <div class="grid-2" style="margin-bottom:16px;">
+    <div class="grid-2 mb-md">
       <div class="card alert-official">
         <div class="card-header">
           <div>
@@ -309,10 +311,10 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
           </div>
           <span class="badge badge-palm">SAMPLE ONLY</span>
         </div>
-        <div style="display:flex; flex-direction:column; gap:10px;">
+        <div class="stack-sm">
           ${state.alerts.map((a) => `
             <div class="card-sub">
-              <div class="toolbar" style="justify-content:space-between; margin-bottom:4px;">
+              <div class="toolbar justify-between mb-xs">
                 <strong>${escapeHtml(a.authority)}</strong>
                 <span class="badge ${a.severity === 'HIGH' ? 'badge-alert' : a.severity === 'MODERATE' ? 'badge-turmeric' : 'badge-palm'}">${escapeHtml(a.severity)}</span>
               </div>
@@ -331,26 +333,26 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
           </div>
           <span class="badge badge-turmeric">COMMUNITY</span>
         </div>
-        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:10px;">
+        <div class="stack-sm mb-sm">
           ${state.communityReports.map((c) => `
             <div class="card-sub">
-              <div class="toolbar" style="justify-content:space-between; margin-bottom:4px;">
+              <div class="toolbar justify-between mb-xs">
                 <strong>${escapeHtml(c.area)}</strong>
                 <span class="badge ${c.verified ? 'badge-palm' : 'badge-turmeric'}">${c.verified ? 'Verified' : 'Unverified'}</span>
               </div>
-              <div class="agent-kv" style="margin-bottom:6px;">${escapeHtml(c.text)}</div>
-              <div class="toolbar" style="justify-content:space-between;">
+              <div class="agent-kv mb-xs">${escapeHtml(c.text)}</div>
+              <div class="toolbar justify-between">
                 <span class="card-subtitle">${escapeHtml(c.submittedAt)} · Flags: ${c.flaggedCount}</span>
                 <div class="toolbar">
-                  <button type="button" class="btn btn-secondary btn-sm comm-flag-btn" data-id="${c.id}">${icon('flag', 13)} Report Inaccurate Listing</button>
-                  ${canVerify && !c.verified ? `<button type="button" class="btn btn-accent btn-sm comm-verify-btn" data-id="${c.id}">Verify</button>` : ''}
+                  <button type="button" class="btn btn-secondary btn-sm comm-flag-btn" data-id="${escapeHtml(c.id)}">${icon('flag', 13)} Report Inaccurate Listing</button>
+                  ${canVerify && !c.verified ? `<button type="button" class="btn btn-accent btn-sm comm-verify-btn" data-id="${escapeHtml(c.id)}">Verify</button>` : ''}
                 </div>
               </div>
             </div>
           `).join('')}
         </div>
         <form id="comm-report-form" class="toolbar">
-          <div style="flex:1;">
+          <div class="flex-1">
             <label for="comm-report-input" class="sr-only">Add community observation</label>
             <input id="comm-report-input" class="input" type="text" required maxlength="120" placeholder="Add sanitized road or supply observation..." />
           </div>
@@ -359,17 +361,16 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
       </div>
     </div>
 
-    <!-- F. PREPAREDNESS CHECKLIST + FIRESTORE RULES PREVIEW -->
     <div class="grid-2">
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">Preparedness Checklist</h3>
           <span class="badge badge-palm">${checkedCount} / ${state.checklist.length} Ready</span>
         </div>
-        <div style="display:flex; flex-direction:column; gap:10px;">
+        <div class="stack-sm">
           ${state.checklist.map((item) => `
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" class="prep-item-chk" data-id="${item.id}" ${item.checked ? 'checked' : ''} />
+            <label class="row-check">
+              <input type="checkbox" class="prep-item-chk" data-id="${escapeHtml(item.id)}" ${item.checked ? 'checked' : ''} />
               <span>${escapeHtml(item.label)}</span>
             </label>
           `).join('')}

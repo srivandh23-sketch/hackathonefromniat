@@ -1,32 +1,39 @@
 import { hasPermission } from '../utils/permissions.js';
 import { getAvailableStock } from '../services/inventoryService.js';
 import { haversineKm } from '../utils/distance.js';
+import { I18N } from '../utils/i18n.js';
 import { escapeHtml } from '../utils/validation.js';
 import { icon } from '../components/icons.js';
 
+/**
+ * Renders the Leaflet + OpenStreetMap tactical map and synchronized keyboard-accessible directory.
+ */
 export function renderTacticalMapPage(container, state, mapService, handlers) {
+  const dict = I18N[state.lang];
   const canHazard = hasPermission(state.role, 'placeHazard');
   const directoryRows = buildDirectoryRows(state, mapService);
+  const pendingLat = state.pendingHazardCoords ? state.pendingHazardCoords.lat : 13.0213;
+  const pendingLng = state.pendingHazardCoords ? state.pendingHazardCoords.lng : 80.2231;
 
   container.innerHTML = `
-    <div class="card" style="margin-bottom:16px;">
+    <div class="card mb-md">
       <div class="card-header">
         <div>
-          <h2 class="card-title">${icon('map', 16)} Tactical Map &amp; Accessible Location Directory</h2>
+          <h2 class="card-title">${icon('map', 16)} ${escapeHtml(dict.mapTitle)}</h2>
           <p class="card-subtitle">Approximate public zones only. Planned corridors require local authority verification.</p>
         </div>
-        <span class="badge badge-river">Prototype – verify with local authorities</span>
+        <span class="badge badge-river">${escapeHtml(dict.verifyAuthorities)}</span>
       </div>
 
-      <div class="toolbar" style="margin-bottom:10px;">
-        <div style="display:flex; gap:6px; flex:1; min-width:220px;">
+      <div class="toolbar mb-sm">
+        <div class="flex-row gap-xs flex-1 min-w-md">
           <label for="map-search-input" class="sr-only">Search area or landmark</label>
           <input id="map-search-input" class="input" type="text" placeholder="Search area (Velachery, Adyar, Guindy, Tambaram)..." />
           <button id="map-search-btn" type="button" class="btn btn-primary">${icon('search', 14)} Search</button>
         </div>
         <div>
           <label for="map-cat-filter" class="sr-only">Category filter</label>
-          <select id="map-cat-filter" class="select" style="width:auto;">
+          <select id="map-cat-filter" class="select w-auto">
             <option value="ALL" ${state.mapCategoryFilter === 'ALL' ? 'selected' : ''}>All Layers</option>
             <option value="centres" ${state.mapCategoryFilter === 'centres' ? 'selected' : ''}>Relief Centres</option>
             <option value="depots" ${state.mapCategoryFilter === 'depots' ? 'selected' : ''}>Supply Points</option>
@@ -39,7 +46,7 @@ export function renderTacticalMapPage(container, state, mapService, handlers) {
         </div>
         <div>
           <label for="map-radius-filter" class="sr-only">Distance filter</label>
-          <select id="map-radius-filter" class="select" style="width:auto;">
+          <select id="map-radius-filter" class="select w-auto">
             <option value="ALL" ${state.mapRadiusFilterKm === 'ALL' ? 'selected' : ''}>Any Distance</option>
             <option value="5" ${String(state.mapRadiusFilterKm) === '5' ? 'selected' : ''}>Within 5 km</option>
             <option value="10" ${String(state.mapRadiusFilterKm) === '10' ? 'selected' : ''}>Within 10 km</option>
@@ -48,36 +55,35 @@ export function renderTacticalMapPage(container, state, mapService, handlers) {
         </div>
         <button id="map-geolocate-btn" type="button" class="btn btn-secondary">${icon('pin', 14)} Use My Location</button>
         <button id="map-place-hazard-btn" type="button" class="btn btn-danger" aria-pressed="${state.placeHazardMode}" ${canHazard ? '' : 'disabled title="Coordinator or Admin role required"'}>
-          ${icon('alert', 14)} ${state.placeHazardMode ? 'Cancel Map Click' : 'Mark Hazard on Map'}
+          ${icon('alert', 14)} ${state.placeHazardMode ? 'Cancel Map Click (Esc)' : 'Click Map for Hazard Coords'}
         </button>
       </div>
 
-      <!-- Manual Area / Coordinate Anchor -->
-      <form id="map-manual-area-form" class="toolbar card-sub" style="margin-bottom:10px;">
-        <span style="font-size:0.82rem; font-weight:700;">Manual Area Entry:</span>
+      <form id="map-manual-area-form" class="toolbar card-sub mb-sm">
+        <span class="text-sm"><strong>Manual Area Entry:</strong></span>
         <div>
           <label for="map-manual-label" class="sr-only">Area Name</label>
-          <input id="map-manual-label" class="input" style="width:160px;" type="text" placeholder="Area name (optional)" value="${escapeHtml(state.mapCenter.label)}" />
+          <input id="map-manual-label" class="input w-160" type="text" placeholder="Area name (optional)" value="${escapeHtml(state.mapCenter.label)}" />
         </div>
         <div>
           <label for="map-manual-lat" class="sr-only">Manual Latitude</label>
-          <input id="map-manual-lat" class="input" style="width:120px;" type="number" step="0.0001" value="${state.mapCenter.lat}" required />
+          <input id="map-manual-lat" class="input w-120" type="number" step="0.0001" value="${state.mapCenter.lat}" required />
         </div>
         <div>
           <label for="map-manual-lng" class="sr-only">Manual Longitude</label>
-          <input id="map-manual-lng" class="input" style="width:120px;" type="number" step="0.0001" value="${state.mapCenter.lng}" required />
+          <input id="map-manual-lng" class="input w-120" type="number" step="0.0001" value="${state.mapCenter.lng}" required />
         </div>
         <button type="submit" class="btn btn-secondary btn-sm">Set Map Center</button>
       </form>
 
-      <div id="map-privacy-notice" class="notice-box" style="margin-bottom:10px;">
+      <div id="map-privacy-notice" class="notice-box mb-sm" aria-live="polite">
         ${state.placeHazardMode
-          ? 'Hazard placement active: click anywhere on the map to add a circular hazard zone.'
+          ? 'Hazard coordinate picker active: click anywhere on the map to prefill the Hazard Form below (press Esc to cancel).'
           : 'Privacy guard: request and volunteer markers show approximate public zones only (no phone numbers, emails, or home addresses).'}
       </div>
 
-      <fieldset style="border:1px solid var(--line); border-radius:var(--radius-sm); padding:8px 12px; margin-bottom:12px;">
-        <legend style="font-size:0.78rem; font-weight:800; padding:0 6px;">Map Layer Toggles</legend>
+      <fieldset class="fieldset-box mb-sm">
+        <legend class="legend-title">Map Layer Toggles</legend>
         <div class="toolbar">
           ${[
             ['centres', 'Relief Centres'],
@@ -88,7 +94,7 @@ export function renderTacticalMapPage(container, state, mapService, handlers) {
             ['routes', 'Planned Routes'],
             ['vehicles', 'Simulated Vehicles']
           ].map(([key, label]) => `
-            <label><input type="checkbox" class="map-layer-chk" data-layer="${key}" ${state.visibleLayers[key] ? 'checked' : ''} /> ${label}</label>
+            <label class="row-check"><input type="checkbox" class="map-layer-chk" data-layer="${key}" ${state.visibleLayers[key] ? 'checked' : ''} /> ${label}</label>
           `).join('')}
         </div>
       </fieldset>
@@ -96,32 +102,33 @@ export function renderTacticalMapPage(container, state, mapService, handlers) {
       <div class="grid-map-split">
         <div>
           <div id="tactical-map" role="region" aria-label="Leaflet OpenStreetMap logistics map"></div>
-          <div id="map-offline-fallback" class="warn-box" style="display:none; margin-top:8px;">
+          <div id="map-offline-fallback" class="warn-box mt-sm is-hidden">
             OpenStreetMap tiles unavailable offline; coordinates and Accessible Location Directory remain active.
           </div>
           <div class="map-legend">
-            <span class="legend-item"><span class="dot" style="background:#B5472B;"></span> Relief Centres</span>
-            <span class="legend-item"><span class="dot" style="background:#2E5E4E;"></span> Supply Points</span>
-            <span class="legend-item"><span class="dot" style="background:#E3A72F;"></span> Request Areas &amp; Vehicles</span>
-            <span class="legend-item"><span class="dot" style="background:#5B6770;"></span> Volunteer Areas</span>
-            <span class="legend-item"><span class="dot" style="background:#8E1B1B;"></span> Hazard Zones</span>
-            <span class="legend-item"><span class="dot" style="background:#2F5F7A;"></span> Planned Routes</span>
+            <span class="legend-item"><span class="dot map-dot-laterite"></span> Relief Centres</span>
+            <span class="legend-item"><span class="dot map-dot-palm"></span> Supply Points</span>
+            <span class="legend-item"><span class="dot map-dot-turmeric"></span> Request Areas &amp; En-Route Vehicles</span>
+            <span class="legend-item"><span class="dot map-dot-muted"></span> Volunteer Areas</span>
+            <span class="legend-item"><span class="dot map-dot-alert"></span> Hazard Zones</span>
+            <span class="legend-item"><span class="dot map-dot-river"></span> Planned Routes</span>
           </div>
         </div>
 
         <div class="card-sub">
-          <div class="card-header" style="margin-bottom:8px; padding-bottom:6px;">
+          <div class="card-header mb-xs pb-xs">
             <h3 class="card-title">Accessible Location Directory</h3>
             <span class="badge badge-neutral">${directoryRows.length} entries</span>
           </div>
-          <div class="table-wrap" style="max-height:430px; overflow-y:auto;">
+          <div class="table-wrap scroll-box">
             <table>
+              <caption class="sr-only">Accessible list alternative for all map layers</caption>
               <thead>
                 <tr>
-                  <th>Layer</th>
-                  <th>Name</th>
-                  <th>Details</th>
-                  <th>Action</th>
+                  <th scope="col">Layer</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">Details</th>
+                  <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -140,7 +147,6 @@ export function renderTacticalMapPage(container, state, mapService, handlers) {
       </div>
     </div>
 
-    <!-- Add Hazard Form -->
     <div class="card">
       <div class="card-header">
         <h3 class="card-title">Create Circular Hazard Zone</h3>
@@ -169,11 +175,11 @@ export function renderTacticalMapPage(container, state, mapService, handlers) {
         <div class="grid-3">
           <div class="form-row">
             <label for="haz-form-lat">Latitude</label>
-            <input id="haz-form-lat" class="input" type="number" step="0.0001" value="13.0213" required />
+            <input id="haz-form-lat" class="input" type="number" step="0.0001" value="${pendingLat}" required />
           </div>
           <div class="form-row">
             <label for="haz-form-lng">Longitude</label>
-            <input id="haz-form-lng" class="input" type="number" step="0.0001" value="80.2231" required />
+            <input id="haz-form-lng" class="input" type="number" step="0.0001" value="${pendingLng}" required />
           </div>
           <div class="form-row">
             <label for="haz-form-radius">Radius (km)</label>
@@ -190,8 +196,7 @@ export function renderTacticalMapPage(container, state, mapService, handlers) {
   mapService.invalidate();
 
   container.querySelector('#map-search-btn').addEventListener('click', () => {
-    const q = container.querySelector('#map-search-input').value;
-    handlers.onAreaSearch(q);
+    handlers.onAreaSearch(container.querySelector('#map-search-input').value);
   });
   container.querySelector('#map-cat-filter').addEventListener('change', (e) => handlers.onFilterCategory(e.target.value));
   container.querySelector('#map-radius-filter').addEventListener('change', (e) => handlers.onFilterRadius(e.target.value));
@@ -253,9 +258,7 @@ function buildDirectoryRows(state, mapService) {
     });
   }
   if (f === 'ALL' || f === 'requests') {
-    state.requests.forEach((r) => {
-      pushIfInside('Request Area', r.area, `${r.qty} x ${r.itemName} (${r.priority})`, r.lat, r.lng);
-    });
+    state.requests.forEach((r) => pushIfInside('Request Area', r.area, `${r.qty} x ${r.itemName} (${r.priority})`, r.lat, r.lng));
   }
   if (f === 'ALL' || f === 'volunteers') {
     (state.volunteers || []).forEach((v) => {
@@ -263,16 +266,14 @@ function buildDirectoryRows(state, mapService) {
     });
   }
   if (f === 'ALL' || f === 'hazards') {
-    state.hazards.forEach((h) => {
-      pushIfInside('Hazard Zone', h.name, `${h.category}, r=${h.radiusKm} km`, h.lat, h.lng);
-    });
+    state.hazards.forEach((h) => pushIfInside('Hazard Zone', h.name, `${h.category}, r=${h.radiusKm} km`, h.lat, h.lng));
   }
   if (f === 'ALL' || f === 'routes') {
     const top = state.lastOrchestration?.topRecommendation;
     if (top?.route?.waypoints?.length) {
       pushIfInside(
         'Planned Route',
-        `${top.supplierName} → ${state.lastOrchestration.request.area}`,
+        `${top.supplierName} -> ${state.lastOrchestration.request.area}`,
         `${top.route.distanceKm} km (~${top.route.etaMin}m) Prototype`,
         top.route.waypoints[0].lat,
         top.route.waypoints[0].lng
@@ -280,12 +281,16 @@ function buildDirectoryRows(state, mapService) {
     }
   }
   if (f === 'ALL' || f === 'vehicles') {
+    const activeByVeh = new Map();
     state.deliveryOrders
       .filter((o) => o.status === 'IN TRANSIT' || o.status === 'VOLUNTEER ACCEPTS')
-      .forEach((o) => {
-        const pos = mapService.interpolateWaypoints(o.waypoints, o.vehicleProgress || 0);
-        pushIfInside('Vehicle (DEMO)', `${o.vehicleId} (${o.id})`, `${o.status} (${Math.round((o.vehicleProgress || 0) * 100)}%)`, pos[0], pos[1]);
-      });
+      .forEach((o) => activeByVeh.set(o.vehicleId, o));
+    state.vehicles.forEach((v) => {
+      const ord = activeByVeh.get(v.id);
+      const pos = ord ? mapService.interpolateWaypoints(ord.waypoints, ord.vehicleProgress || 0) : [v.lat, v.lng];
+      const desc = ord ? `${ord.id} ${ord.status} (${Math.round((ord.vehicleProgress || 0) * 100)}%)` : `${v.status} · ${v.capacityUnits}u cap`;
+      pushIfInside('Vehicle (DEMO)', v.label, desc, pos[0], pos[1]);
+    });
   }
   return rows;
 }

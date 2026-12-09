@@ -31,6 +31,7 @@ function initState() {
     weatherLoading: false,
     orchestrationLoading: false,
     placeHazardMode: false,
+    pendingHazardCoords: null,
     gpsOptIn: false,
     firebaseStatus: { mode: 'DEMO', configured: false, message: 'Operating in DEMO mode.' },
     weather: {

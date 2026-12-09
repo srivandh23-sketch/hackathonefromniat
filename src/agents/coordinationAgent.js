@@ -19,16 +19,60 @@ export const SCORING_CONFIG = {
 };
 
 /**
+ * Builds a multi-depot split-fulfillment plan when no single supplier holds full requested qty.
+ * @param {number} requestedQty
+ * @param {Array} rankedRecommendations
+ */
+function buildSplitFulfillmentPlan(requestedQty, rankedRecommendations) {
+  let remaining = requestedQty;
+  const allocations = [];
+  for (const cand of rankedRecommendations) {
+    if (remaining <= 0) break;
+    if (cand.availableStock <= 0) continue;
+    const take = Math.min(cand.availableStock, remaining);
+    allocations.push({
+      supplyId: cand.supplyId,
+      supplierName: cand.supplierName,
+      takeQty: take,
+      distanceKm: cand.route.distanceKm
+    });
+    remaining -= take;
+  }
+  return {
+    needed: rankedRecommendations.length > 0 && (rankedRecommendations[0]?.allocatableQty || 0) < requestedQty,
+    allocations,
+    totalPlannedQty: requestedQty - remaining,
+    unfulfilledShortage: Math.max(0, remaining)
+  };
+}
+
+/**
+ * Selects the best-fitting idle vehicle for a candidate load size.
+ * @param {Array} vehicles
+ * @param {number} loadQty
+ */
+function selectBestVehicle(vehicles, loadQty) {
+  const idle = (vehicles || []).filter((v) => v.status === 'Idle');
+  if (!idle.length) return null;
+  const fitting = idle
+    .filter((v) => v.capacityUnits >= loadQty)
+    .sort((a, b) => a.capacityUnits - b.capacityUnits);
+  if (fitting.length) return fitting[0];
+  return [...idle].sort((a, b) => b.capacityUnits - a.capacityUnits)[0];
+}
+
+/**
  * AGENT 5: Chief (Coordination Agent)
  * Executes Nimbus, Ledger, Locator, Compass, and Chief sequentially,
- * scores and ranks candidate recommendations, returns a plain-language explanation,
- * and requires explicit human approval before dispatch.
+ * scores and ranks candidate recommendations, computes split-fulfillment & vehicle fit,
+ * returns a plain-language explanation, and requires human approval before dispatch.
  */
 export async function runOrchestration(request, context = {}) {
   const {
     supplies = [],
     reliefCentres = [],
     hazards = [],
+    vehicles = [],
     radiusKm = 10,
     forceDemoWeather = false,
     lastWeatherSuccessAt = null,
@@ -97,7 +141,7 @@ export async function runOrchestration(request, context = {}) {
 
       const reasonParts = [
         `${Math.round(sup.sufficiencyRatio * 100)}% stock sufficiency (${sup.allocatableQty}/${request.qty})`,
-        `${route.distanceKm} km route (~${route.etaMin} min)`,
+        `${route.distanceKm} km route (~${route.etaMin} min @ ${route.speedKmh} km/h)`,
         route.avoidedHazards.length ? `detours around ${route.avoidedHazards.join(', ')}` : 'no hazard intersection'
       ];
 
@@ -119,8 +163,14 @@ export async function runOrchestration(request, context = {}) {
     .sort((a, b) => b.score - a.score);
 
   const topRecommendation = rankedRecommendations[0] || null;
+  const splitPlan = buildSplitFulfillmentPlan(request.qty, rankedRecommendations);
+  const recommendedVehicle = topRecommendation ? selectBestVehicle(vehicles, topRecommendation.allocatableQty) : null;
+
   const explanation = topRecommendation
-    ? `Chief recommends ${topRecommendation.supplierName} (score ${topRecommendation.score}/100): ${topRecommendation.reason} Weather risk is ${weatherRes.weather.riskLevel}. Human confirmation is required before dispatch.`
+    ? `Chief recommends ${topRecommendation.supplierName} (score ${topRecommendation.score}/100): ${topRecommendation.reason} Weather risk is ${weatherRes.weather.riskLevel}.` +
+      (recommendedVehicle ? ` Suggested vehicle: ${recommendedVehicle.label} (${recommendedVehicle.capacityUnits}u cap).` : '') +
+      (splitPlan.needed ? ` Multi-depot split can supply ${splitPlan.totalPlannedQty}/${request.qty} units.` : '') +
+      ' Human confirmation is required before dispatch.'
     : 'No matching suppliers were found with available stock. Consider restocking or expanding the search radius.';
 
   pushLog(
@@ -140,6 +190,8 @@ export async function runOrchestration(request, context = {}) {
     routeAssessment: hazardRes,
     rankedRecommendations,
     topRecommendation,
+    splitPlan,
+    recommendedVehicle,
     explanation,
     humanApprovalRequired: true,
     autoDispatch: false,
