@@ -1,6 +1,6 @@
 import { getAvailableStock, getStockStatus } from '../services/inventoryService.js';
 import { hasPermission } from '../utils/permissions.js';
-import { I18N } from '../utils/i18n.js';
+import { I18N, translateValue } from '../utils/i18n.js';
 import { escapeHtml } from '../utils/validation.js';
 import { icon } from '../components/icons.js';
 import { renderReliefCentresSection } from '../components/reliefCentresSection.js';
@@ -95,13 +95,13 @@ export function renderSuppliesWeatherPage(container, state, handlers) {
               return `
                 <tr>
                   <td><strong>${escapeHtml(s.itemName)}</strong><br/><span class="card-subtitle">${escapeHtml(s.supplierName)}</span></td>
-                  <td>${escapeHtml(s.category)}</td>
+                  <td>${escapeHtml(translateValue(s.category, state.lang))}</td>
                   <td>${escapeHtml(s.supplierArea)}</td>
                   <td>${s.totalStock}</td>
                   <td>${s.reservedStock}</td>
                   <td><strong>${avail}</strong></td>
                   <td>${escapeHtml(s.updatedAt)}</td>
-                  <td><span class="badge ${badge}">${escapeHtml(status)}</span></td>
+                  <td><span class="badge ${badge}">${escapeHtml(translateValue(status, state.lang))}</span></td>
                   <td>
                     <button type="button" class="btn btn-secondary btn-sm sup-restock-btn" data-id="${escapeHtml(s.id)}" ${canManageSupplies ? '' : 'disabled'}>+10 Restock</button>
                   </td>

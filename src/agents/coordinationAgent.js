@@ -119,9 +119,15 @@ export async function runOrchestration(request, context = {}) {
     pushLog('Locator (Location)', locationRes.summary, 'DONE');
   }
 
-  // 4. Compass — Hazard & Route Safety Agent
+  // 4. Compass — Hazard & Route Safety Agent (OSRM road network + hazard detour fallback)
   pushLog('Compass (Routes)', `Evaluating ${hazards.length} hazard zone(s) for corridor intersections.`, 'RUNNING');
-  const hazardRes = HazardRouteSafetyAgent.run(request, locationRes.nearbySuppliers, hazards, weatherRes.weather.riskLevel);
+  const hazardRes = await HazardRouteSafetyAgent.runAsync(
+    request,
+    locationRes.nearbySuppliers,
+    hazards,
+    weatherRes.weather.riskLevel,
+    forceDemoWeather
+  );
   pushLog('Compass (Routes)', hazardRes.summary, hazardRes.avoidedHazardNames.length ? 'WARN' : 'DONE');
 
   // 5. Chief — Coordination Agent Scoring & Ranking

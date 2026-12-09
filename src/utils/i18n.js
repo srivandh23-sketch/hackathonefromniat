@@ -80,3 +80,34 @@ export const CATEGORY_LABELS = {
   'First Aid': { en: 'First Aid', ta: 'முதலுதவி' },
   Power: { en: 'Power', ta: 'மின்சாரம்' }
 };
+
+export const VALUE_LABELS = {
+  High: { en: 'High', ta: 'அதிகம்' },
+  Medium: { en: 'Medium', ta: 'நடுத்தரம்' },
+  Low: { en: 'Low', ta: 'குறைவு' },
+  'In Stock': { en: 'In Stock', ta: 'கையிருப்பு உள்ளது' },
+  'Low Stock': { en: 'Low Stock', ta: 'குறைந்த கையிருப்பு' },
+  'Out of Stock': { en: 'Out of Stock', ta: 'கையிருப்பு இல்லை' },
+  Idle: { en: 'Idle', ta: 'தயார் நிலை' },
+  'En Route': { en: 'En Route', ta: 'வழியில்' },
+  Delivered: { en: 'Delivered', ta: 'வழங்கப்பட்டது' },
+  Open: { en: 'Open', ta: 'திறந்துள்ளது' },
+  'Near Capacity': { en: 'Near Capacity', ta: 'நிரம்பும் நிலை' },
+  Closed: { en: 'Closed', ta: 'மூடப்பட்டுள்ளது' }
+};
+
+export const CHECKLIST_TA = {
+  'chk-water': 'குடிநீர் மற்றும் சுத்திகரிப்பு மாத்திரைகள் சீல் செய்யப்பட்டுள்ளன',
+  'chk-food': 'உலர் உணவு தொகுப்புகள் பரிசோதிக்கப்பட்டு பேக் செய்யப்பட்டுள்ளன',
+  'chk-clothes': 'உலர் உடைகள் மற்றும் போர்வைகள் நீர்ப்புகா பைகளில் உள்ளன',
+  'chk-firstaid': 'முதலுதவி பொருட்கள் மற்றும் காலாவதி தேதி சரிபார்க்கப்பட்டது',
+  'chk-docs': 'விநியோக ஆவணங்கள் மற்றும் உள்ளூர் அனுமதிகள் தயார்',
+  'chk-contacts': 'அவசர ஒருங்கிணைப்பாளர் மற்றும் கிடங்கு தொடர்புகள் சரிபார்க்கப்பட்டன'
+};
+
+/** Translates known status/category/priority values for the active language. */
+export function translateValue(val, lang = 'en') {
+  if (lang !== 'ta') return val;
+  return VALUE_LABELS[val]?.ta || CATEGORY_LABELS[val]?.ta || val;
+}
+

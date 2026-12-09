@@ -33,7 +33,7 @@ export function renderHeader(container, state, handlers) {
         </span>
 
         <label for="header-role-select" class="sr-only">${escapeHtml(dict.activeRoleLabel)}</label>
-        <select id="header-role-select" class="header-select" aria-label="${escapeHtml(dict.activeRoleLabel)}">
+        <select id="header-role-select" class="header-select" aria-label="${escapeHtml(dict.activeRoleLabel)}" ${state.firebaseStatus.configured ? 'disabled title="Role controlled by Firebase Auth token"' : ''}>
           ${ROLES.map((r) => `<option value="${r}" ${state.role === r ? 'selected' : ''}>${escapeHtml(dict.rolePrefix)}: ${r}</option>`).join('')}
         </select>
 

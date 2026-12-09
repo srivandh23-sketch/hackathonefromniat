@@ -1,4 +1,5 @@
 import { escapeHtml } from '../utils/validation.js';
+import { CHECKLIST_TA } from '../utils/i18n.js';
 import { icon } from './icons.js';
 
 export const FIRESTORE_RULES_PREVIEW = `rules_version = '2';
@@ -112,7 +113,7 @@ export function renderAlertsAndChecklistSection(state, canVerify) {
           ${state.checklist.map((item) => `
             <label class="row-check">
               <input type="checkbox" class="prep-item-chk" data-id="${escapeHtml(item.id)}" ${item.checked ? 'checked' : ''} />
-              <span>${escapeHtml(item.label)}</span>
+              <span>${escapeHtml(state.lang === 'ta' && CHECKLIST_TA[item.id] ? CHECKLIST_TA[item.id] : item.label)}</span>
             </label>
           `).join('')}
         </div>

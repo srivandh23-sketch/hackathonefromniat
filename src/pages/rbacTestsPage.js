@@ -63,7 +63,7 @@ export function renderRbacTestsPage(container, state, testResults, handlers) {
             </p>
             <div class="pill-group mb-sm" role="group" aria-label="Role switcher">
               ${ROLES.map((r) => `
-                <button type="button" class="pill-btn rbac-role-btn ${state.role === r ? 'active' : ''}" data-role="${r}">${r}</button>
+                <button type="button" class="pill-btn rbac-role-btn ${state.role === r ? 'active' : ''}" data-role="${r}" ${state.firebaseStatus.configured ? 'disabled title="Locked in Firebase Auth mode"' : ''}>${r}</button>
               `).join('')}
             </div>
             <div class="toolbar">

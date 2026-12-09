@@ -194,6 +194,8 @@ export function renderSwarmConsolePage(container, state, handlers) {
   container.querySelector('#console-run-btn').addEventListener('click', handlers.onRunOrchestration);
   const proposeBtn = container.querySelector('#console-propose-btn');
   if (proposeBtn) proposeBtn.addEventListener('click', handlers.onProposeTopOrder);
+  const splitBtn = container.querySelector('#console-propose-split-btn');
+  if (splitBtn) splitBtn.addEventListener('click', handlers.onProposeSplitOrders);
   container.querySelector('#console-clear-log-btn').addEventListener('click', handlers.onClearLog);
 }
 
@@ -229,6 +231,7 @@ function renderRecommendationBody(res, canPropose) {
         ${top.route.avoidedHazards.length
           ? `<span class="badge badge-turmeric">Avoided: ${escapeHtml(top.route.avoidedHazards.join(', '))}</span>`
           : `<span class="badge badge-palm">Corridor clear in prototype</span>`}
+        <span class="badge badge-river">${escapeHtml(top.route.routeSource || 'Prototype')}</span>
         <span class="badge badge-neutral">${escapeHtml(top.route.disclaimer)}</span>
       </div>
       ${splitHtml}
@@ -238,6 +241,12 @@ function renderRecommendationBody(res, canPropose) {
           ${icon('check', 15)}
           <span>Create Proposed Match (${top.allocatableQty} units)</span>
         </button>
+        ${res.splitPlan?.needed && res.splitPlan.allocations.length > 1 ? `
+          <button id="console-propose-split-btn" type="button" class="btn btn-primary" ${canPropose ? '' : 'disabled'}>
+            ${icon('box', 15)}
+            <span>Create Split Orders (${res.splitPlan.allocations.length} depots · ${res.splitPlan.totalPlannedQty}u)</span>
+          </button>
+        ` : ''}
         <span class="card-subtitle">No auto-dispatch. Coordinator confirmation required next.</span>
       </div>
     </div>

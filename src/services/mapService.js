@@ -49,6 +49,8 @@ export class TacticalMapService {
     tileLayer.on('tileerror', () => {
       if (!this.tileErrorShown) {
         this.tileErrorShown = true;
+        const mapEl = document.getElementById(containerId);
+        if (mapEl) mapEl.classList.add('map-offline-grid');
         const warn = document.getElementById('map-offline-fallback');
         if (warn) warn.classList.remove('is-hidden');
       }

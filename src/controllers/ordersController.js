@@ -1,6 +1,7 @@
 import { appState, notify } from '../store/appStore.js';
 import { sanitizeText, containsPrivateContactInfo } from '../utils/validation.js';
 import { ORDER_STATUS, transitionDeliveryOrder } from '../services/orderService.js';
+import { syncDocToFirestoreOptional } from '../services/firebaseService.js';
 import { requirePermission } from './consoleController.js';
 
 /**
@@ -34,6 +35,7 @@ export function buildOrdersHandlers(showToast) {
         appState.gpsOptIn = false;
       }
       showToast(`Order ${order.id} updated to ${order.status}.`, 'success');
+      syncDocToFirestoreOptional(appState.firebaseStatus, 'deliveryOrders', order.id, order);
       notify();
     },
     onToggleVolunteerAvailability: (volId) => {
@@ -65,7 +67,7 @@ export function buildOrdersHandlers(showToast) {
         showToast('Privacy guard: do not enter phone numbers or email addresses in public volunteer fields.', 'error');
         return;
       }
-      appState.volunteers.unshift({
+      const newVol = {
         id: `VOL-${10 + appState.volunteers.length}`,
         codename: `${cleanName} (DEMO)`,
         serviceArea: cleanArea,
@@ -75,7 +77,9 @@ export function buildOrdersHandlers(showToast) {
         lat: 12.995,
         lng: 80.220,
         serviceRadiusKm: 2.0
-      });
+      };
+      appState.volunteers.unshift(newVol);
+      syncDocToFirestoreOptional(appState.firebaseStatus, 'volunteers', newVol.id, newVol);
       showToast(`Volunteer profile "${cleanName}" saved without private contact fields.`, 'success');
       notify();
     }

@@ -78,18 +78,43 @@ export async function signOutFirebase(firebaseStatus) {
   return { ok: true };
 }
 
-export async function saveHazardToFirestoreOptional(firebaseStatus, hazard) {
+/**
+ * Persists a single document to Cloud Firestore when Firebase is configured;
+ * otherwise returns clean DEMO status.
+ */
+export async function syncDocToFirestoreOptional(firebaseStatus, collectionName, docId, data) {
   if (!firebaseStatus?.configured || !firebaseStatus.db || !firebaseStatus.fsMod) {
     return { ok: true, persisted: 'DEMO' };
   }
   try {
     const { doc, setDoc } = firebaseStatus.fsMod;
-    await setDoc(doc(firebaseStatus.db, 'hazards', hazard.id), hazard);
+    await setDoc(doc(firebaseStatus.db, collectionName, docId), data, { merge: true });
     return { ok: true, persisted: 'FIREBASE' };
   } catch (err) {
     return { ok: false, reason: err.message };
   }
 }
+
+/**
+ * Subscribes to live Firestore collections when Firebase is configured.
+ * Returns an unsubscribe cleanup function.
+ */
+export function subscribeFirestoreCollections(firebaseStatus, collectionNames, onUpdate) {
+  if (!firebaseStatus?.configured || !firebaseStatus.db || !firebaseStatus.fsMod) {
+    return () => {};
+  }
+  const { collection, onSnapshot } = firebaseStatus.fsMod;
+  const unsubs = collectionNames.map((name) =>
+    onSnapshot(collection(firebaseStatus.db, name), (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (items.length) onUpdate(name, items);
+    })
+  );
+  return () => unsubs.forEach((u) => u());
+}
+
+export const saveHazardToFirestoreOptional = (firebaseStatus, hazard) =>
+  syncDocToFirestoreOptional(firebaseStatus, 'hazards', hazard.id, hazard);
 
 export function saveDemoSnapshot(snapshot) {
   try {

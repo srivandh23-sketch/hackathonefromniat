@@ -148,12 +148,12 @@ npm run build     # Build production dist/ bundle
 
 ## Testing
 
-- **Vitest (`tests/agents.test.js`):** 15 unit tests covering Haversine distance, supply matching, zero-negative-stock, duplicate allocation prevention, stock release, radius filtering, weather risk classification, hazard intersection & detour clearance, priority ranking, multi-depot split & vehicle capacity fit, RBAC & PII privacy guard, order state transitions + fleet statuses, and full `runOrchestration()` output.
-- **In-Browser Runner:** Mirrors all 15 checks live inside the **Account & Tests** tab.
+- **Vitest (`tests/agents.test.js`):** 16 unit tests covering Haversine distance, supply matching, zero-negative-stock, duplicate allocation prevention, stock release, radius filtering, weather risk classification, hazard intersection & detour clearance, priority ranking, multi-depot split & vehicle capacity fit, RBAC & PII privacy guard, order state transitions + fleet statuses, full `runOrchestration()` output, and OSRM offline fallback.
+- **In-Browser Runner:** Mirrors all 16 checks live inside the **Account & Tests** tab.
 
 ## Assumptions, Limitations & Future Improvements
 
-- **Simulated vs Live Data:** Fleet vehicles and hazard zones are **simulated** in this prototype; weather data is live **only via Open-Meteo** (falling back to labelled DEMO weather offline); official notices are **sample mode only**.
-- **Geometric Routing:** Without a configured road-network routing server (`VITE_ROUTING_API_URL`), Compass computes geometric clearance corridors around hazard circles rather than turn-by-turn road graphs.
-- **Client-Side Role Switcher:** Provided for DEMO inspection only; production enforcement relies on Firebase Auth custom claims and `firestore.rules`.
-- **Future Improvements:** Integrate OSRM/Valhalla road routing, plug ML demand-forecasting models into `Chief`, and connect verified municipal CAP alert feeds.
+- **Simulated vs Live Data:** Fleet vehicles and hazard zones are **simulated** in this prototype; live weather is fetched **only via Open-Meteo** (falling back to labelled DEMO weather offline); road routing queries OSRM when online with automatic geometric detour fallback offline; official notices are **sample mode only**.
+- **Rule-Based Scoring:** `Chief` uses transparent, deterministic weights rather than a trained ML model so every decision is auditable.
+- **Firebase Sync:** When `.env` is configured, mutations sync to Cloud Firestore via `setDoc`/`onSnapshot` and the DEMO role switcher locks; without `.env`, the app persists locally via `localStorage`.
+- **Future Improvements:** Add turn-by-turn hazard-aware polygon exclusion inside a self-hosted routing engine, plug ML demand-forecasting into `Chief`, and connect verified municipal CAP alert feeds.

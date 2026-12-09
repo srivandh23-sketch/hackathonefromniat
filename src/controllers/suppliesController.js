@@ -2,6 +2,7 @@ import { appState, notify } from '../store/appStore.js';
 import { sanitizeText, clampPositiveInt, isValidLatLng, containsPrivateContactInfo } from '../utils/validation.js';
 import { fetchWeatherForZone } from '../services/weatherService.js';
 import { restockSupply } from '../services/inventoryService.js';
+import { syncDocToFirestoreOptional } from '../services/firebaseService.js';
 import { runOrchestration } from '../agents/coordinationAgent.js';
 import { FIRESTORE_RULES_PREVIEW } from '../components/alertsChecklistSection.js';
 import { requirePermission } from './consoleController.js';
@@ -22,6 +23,7 @@ export function buildSuppliesHandlers(showToast, render) {
         return;
       }
       showToast(`Restocked +${addQty} units for ${sup.itemName}.`, 'success');
+      syncDocToFirestoreOptional(appState.firebaseStatus, 'supplies', sup.id, sup);
       notify();
     },
     onAddSupply: ({ itemName, category, supplierArea, totalStock }) => {
@@ -39,7 +41,7 @@ export function buildSuppliesHandlers(showToast, render) {
       }
       const keyMap = { Water: 'water_packs', Food: 'food_kits', Clothes: 'clothes_kits', 'First Aid': 'med_kits' };
       const key = keyMap[category] || cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-      appState.supplies.unshift({
+      const newSup = {
         id: `SUP-${appState.supplies.length + 1}`,
         itemKey: key,
         itemName: `${cleanName} (DEMO)`,
@@ -52,7 +54,9 @@ export function buildSuppliesHandlers(showToast, render) {
         totalStock: qty,
         reservedStock: 0,
         updatedAt: new Date().toLocaleTimeString()
-      });
+      };
+      appState.supplies.unshift(newSup);
+      syncDocToFirestoreOptional(appState.firebaseStatus, 'supplies', newSup.id, newSup);
       showToast(`Added supply listing "${cleanName}".`, 'success');
       notify();
     },
@@ -63,6 +67,7 @@ export function buildSuppliesHandlers(showToast, render) {
       const statuses = ['Open', 'Near Capacity', 'Closed'];
       rc.status = statuses[(statuses.indexOf(rc.status) + 1) % statuses.length];
       rc.updatedAt = new Date().toLocaleTimeString();
+      syncDocToFirestoreOptional(appState.firebaseStatus, 'reliefCentres', rc.id, rc);
       showToast(`${rc.name} status updated to ${rc.status}.`, 'success');
       notify();
     },
@@ -72,6 +77,7 @@ export function buildSuppliesHandlers(showToast, render) {
       if (!rc) return;
       rc.verified = true;
       rc.updatedAt = new Date().toLocaleTimeString();
+      syncDocToFirestoreOptional(appState.firebaseStatus, 'reliefCentres', rc.id, rc);
       showToast(`${rc.name} verified by coordinator.`, 'success');
       notify();
     },
@@ -105,6 +111,7 @@ export function buildSuppliesHandlers(showToast, render) {
       };
       appState.requests.unshift(newReq);
       appState.selectedRequestId = newReq.id;
+      syncDocToFirestoreOptional(appState.firebaseStatus, 'requests', newReq.id, newReq);
       appState.lastOrchestration = await runOrchestration(newReq, {
         supplies: appState.supplies,
         reliefCentres: appState.reliefCentres,
@@ -161,14 +168,16 @@ export function buildSuppliesHandlers(showToast, render) {
         showToast('Privacy guard: phone numbers and email addresses are blocked in public reports.', 'error');
         return;
       }
-      appState.communityReports.unshift({
+      const newRep = {
         id: `COM-${appState.communityReports.length + 1}`,
         area: 'Public Corridor Observation (DEMO)',
         submittedAt: new Date().toLocaleTimeString(),
         text: clean,
         verified: false,
         flaggedCount: 0
-      });
+      };
+      appState.communityReports.unshift(newRep);
+      syncDocToFirestoreOptional(appState.firebaseStatus, 'communityReports', newRep.id, newRep);
       showToast('Community report added (unverified).');
       notify();
     },

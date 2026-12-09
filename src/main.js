@@ -1,6 +1,6 @@
 import { appState, subscribe, notify } from './store/appStore.js';
 import { I18N } from './utils/i18n.js';
-import { initFirebaseOptional } from './services/firebaseService.js';
+import { initFirebaseOptional, subscribeFirestoreCollections } from './services/firebaseService.js';
 import { ORDER_STATUS } from './services/orderService.js';
 import { TacticalMapService } from './services/mapService.js';
 import { executeAllAutomatedTests } from './utils/testRunner.js';
@@ -141,6 +141,16 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('DOMContentLoaded', async () => {
   appState.firebaseStatus = await initFirebaseOptional();
+  if (appState.firebaseStatus.configured) {
+    subscribeFirestoreCollections(
+      appState.firebaseStatus,
+      ['supplies', 'requests', 'reliefCentres', 'volunteers', 'hazards', 'deliveryOrders', 'communityReports'],
+      (colName, items) => {
+        appState[colName] = items;
+        render();
+      }
+    );
+  }
   render();
   startFleetSimulation();
   await executeSwarmOrchestration(showToast, render);

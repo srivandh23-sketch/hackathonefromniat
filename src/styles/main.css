@@ -763,6 +763,11 @@ tr:last-child td {
   background: var(--paper);
   z-index: 1;
 }
+#tactical-map.map-offline-grid {
+  background-color: var(--paper);
+  border: 2px dashed var(--river);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M32 0H0v32' fill='none' stroke='%23D9D0BE' stroke-width='1'/%3E%3C/svg%3E");
+}
 .map-legend {
   display: flex;
   flex-wrap: wrap;

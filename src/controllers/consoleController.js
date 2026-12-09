@@ -2,6 +2,7 @@ import { appState, notify } from '../store/appStore.js';
 import { hasPermission } from '../utils/permissions.js';
 import { reserveStock } from '../services/inventoryService.js';
 import { ORDER_STATUS } from '../services/orderService.js';
+import { syncDocToFirestoreOptional } from '../services/firebaseService.js';
 import { runOrchestration } from '../agents/coordinationAgent.js';
 
 /**
@@ -95,30 +96,14 @@ export async function executeSwarmOrchestration(showToast, render) {
   notify();
 }
 
-/**
- * Reserves stock for the top recommendation and creates a PROPOSED MATCH delivery order.
- * @param {Function} showToast
- */
-export function proposeTopOrder(showToast) {
-  if (!requirePermission('proposeOrder', 'Create Proposed Match', showToast)) return;
-  const res = appState.lastOrchestration;
-  const top = res?.topRecommendation;
-  if (!top || top.allocatableQty <= 0) {
-    showToast('No allocatable stock at top recommendation.', 'error');
-    return;
-  }
-
-  const supply = appState.supplies.find((s) => s.id === top.supplyId);
+async function createOrderFromCandidate(res, cand, qtyToReserve, vehicle) {
+  const supply = appState.supplies.find((s) => s.id === cand.supplyId);
   const allocationId = `ALLOC-${res.request.id}-${supply.id}`;
-  const reserved = reserveStock(supply, top.allocatableQty, allocationId, appState.allocationRegistry);
-  if (!reserved.ok) {
-    showToast(reserved.reason, 'error');
-    return;
-  }
+  const reserved = reserveStock(supply, qtyToReserve, allocationId, appState.allocationRegistry);
+  if (!reserved.ok) return { ok: false, reason: reserved.reason };
 
-  const chosenVehicle = res.recommendedVehicle || appState.vehicles.find((v) => v.status === 'Idle') || appState.vehicles[0];
   const orderId = `ORD-${501 + appState.deliveryOrders.length}`;
-  appState.deliveryOrders.unshift({
+  const order = {
     id: orderId,
     allocationId,
     requestId: res.request.id,
@@ -128,18 +113,68 @@ export function proposeTopOrder(showToast) {
     destinationArea: res.request.area,
     itemKey: supply.itemKey,
     itemName: supply.itemName,
-    qty: top.allocatableQty,
+    qty: qtyToReserve,
     status: ORDER_STATUS.PROPOSED,
-    vehicleId: chosenVehicle ? chosenVehicle.id : 'VAN-01',
+    vehicleId: vehicle ? vehicle.id : 'VAN-01',
     vehicleProgress: 0,
-    avoidedHazards: [...top.route.avoidedHazards],
-    waypoints: top.route.waypoints,
-    distanceKm: top.route.distanceKm,
-    etaMin: top.route.etaMin,
-    history: [`${new Date().toLocaleTimeString()} — Proposed Match created (${top.allocatableQty} units reserved)`]
-  });
+    avoidedHazards: [...cand.route.avoidedHazards],
+    waypoints: cand.route.waypoints,
+    distanceKm: cand.route.distanceKm,
+    etaMin: cand.route.etaMin,
+    history: [`${new Date().toLocaleTimeString()} — Proposed Match created (${qtyToReserve} units reserved)`]
+  };
+  appState.deliveryOrders.unshift(order);
+  await syncDocToFirestoreOptional(appState.firebaseStatus, 'deliveryOrders', order.id, order);
+  await syncDocToFirestoreOptional(appState.firebaseStatus, 'supplies', supply.id, supply);
+  return { ok: true, orderId };
+}
 
-  showToast(`Created ${orderId} (PROPOSED MATCH). Coordinator confirmation required next.`, 'success');
+/**
+ * Reserves stock for the top recommendation and creates a PROPOSED MATCH delivery order.
+ */
+export async function proposeTopOrder(showToast) {
+  if (!requirePermission('proposeOrder', 'Create Proposed Match', showToast)) return;
+  const res = appState.lastOrchestration;
+  const top = res?.topRecommendation;
+  if (!top || top.allocatableQty <= 0) {
+    showToast('No allocatable stock at top recommendation.', 'error');
+    return;
+  }
+  const vehicle = res.recommendedVehicle || appState.vehicles.find((v) => v.status === 'Idle') || appState.vehicles[0];
+  const created = await createOrderFromCandidate(res, top, top.allocatableQty, vehicle);
+  if (!created.ok) {
+    showToast(created.reason, 'error');
+    return;
+  }
+  showToast(`Created ${created.orderId} (PROPOSED MATCH). Coordinator confirmation required next.`, 'success');
+  notify();
+}
+
+/**
+ * Batch-creates PROPOSED MATCH orders across multiple depots when a split plan is needed.
+ */
+export async function proposeSplitOrders(showToast) {
+  if (!requirePermission('proposeOrder', 'Create Split Proposed Orders', showToast)) return;
+  const res = appState.lastOrchestration;
+  if (!res?.splitPlan?.needed || !res.splitPlan.allocations.length) {
+    showToast('No multi-depot split plan is active for this request.', 'error');
+    return;
+  }
+  const createdIds = [];
+  const idlePool = appState.vehicles.filter((v) => v.status === 'Idle');
+  for (let i = 0; i < res.splitPlan.allocations.length; i++) {
+    const alloc = res.splitPlan.allocations[i];
+    const cand = res.rankedRecommendations.find((c) => c.supplyId === alloc.supplyId);
+    if (!cand) continue;
+    const veh = idlePool[i] || appState.vehicles[i % appState.vehicles.length];
+    const out = await createOrderFromCandidate(res, cand, alloc.takeQty, veh);
+    if (out.ok) createdIds.push(out.orderId);
+  }
+  if (!createdIds.length) {
+    showToast('Split orders were already allocated or had zero available stock.', 'error');
+    return;
+  }
+  showToast(`Created ${createdIds.length} split order(s) (${createdIds.join(', ')}). Coordinator confirmation required.`, 'success');
   notify();
 }
 
@@ -156,6 +191,7 @@ export function buildConsoleHandlers(showToast, render) {
     },
     onRunOrchestration: () => executeSwarmOrchestration(showToast, render),
     onProposeTopOrder: () => proposeTopOrder(showToast),
+    onProposeSplitOrders: () => proposeSplitOrders(showToast),
     onClearLog: () => {
       appState.executionLog = [];
       notify(false);

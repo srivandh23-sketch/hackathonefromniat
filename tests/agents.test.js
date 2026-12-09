@@ -181,4 +181,17 @@ describe('RLS WORKERS Multi-Agent & Logistics Suite', () => {
     expect(out.log.length).toBeGreaterThanOrEqual(5);
     expect(out.weatherAssessment.riskLevel).toBeDefined();
   });
+
+  it('16. Compass computeRoadRoute offline fallback preserves hazard clearance', async () => {
+    const haz = [{ id: 'H-R', name: 'Canal Flood', lat: 13.0, lng: 80.23, radiusKm: 0.7 }];
+    const route = await HazardRouteSafetyAgent.computeRoadRoute(
+      { lat: 13.0, lng: 80.20 },
+      { lat: 13.0, lng: 80.26 },
+      haz,
+      { offlineOnly: true, weatherRisk: 'MODERATE' }
+    );
+    expect(route.routeSource).toBe('Geometric Prototype');
+    expect(route.avoidedHazards).toContain('Canal Flood');
+    expect(route.speedKmh).toBe(28);
+  });
 });

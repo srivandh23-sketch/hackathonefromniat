@@ -1,6 +1,6 @@
 import { ORDER_STATUS } from '../services/orderService.js';
 import { hasPermission } from '../utils/permissions.js';
-import { I18N } from '../utils/i18n.js';
+import { I18N, translateValue } from '../utils/i18n.js';
 import { escapeHtml } from '../utils/validation.js';
 import { icon } from '../components/icons.js';
 
@@ -92,7 +92,7 @@ export function renderOrdersFleetPage(container, state, mapService, handlers) {
                   <tr>
                     <td><strong>${escapeHtml(v.label)}</strong><br/><span class="card-subtitle">${escapeHtml(v.id)}</span></td>
                     <td>${v.capacityUnits} units</td>
-                    <td><span class="badge ${badge}">${escapeHtml(v.status)}</span></td>
+                    <td><span class="badge ${badge}">${escapeHtml(translateValue(v.status, state.lang))}</span></td>
                     <td>${v.lat.toFixed(3)}, ${v.lng.toFixed(3)}</td>
                   </tr>
                 `;

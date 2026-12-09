@@ -206,5 +206,19 @@ export async function executeAllAutomatedTests() {
     Boolean(orch.explanation && orch.weatherAssessment && orch.supplyAssessment && orch.locationAssessment && orch.routeAssessment && orch.humanApprovalRequired === true && orch.autoDispatch === false && orch.log.length >= 5)
   );
 
+  // 16. Compass async road-route offline fallback + hazard clearance
+  const roadFallback = await HazardRouteSafetyAgent.computeRoadRoute(
+    { lat: 13.0, lng: 80.20 },
+    { lat: 13.0, lng: 80.26 },
+    [{ id: 'H-R', name: 'Canal Flood', lat: 13.0, lng: 80.23, radiusKm: 0.7 }],
+    { offlineOnly: true, weatherRisk: 'MODERATE' }
+  );
+  check(
+    '16. Compass road-route offline fallback',
+    'Falls back cleanly to Geometric Prototype & avoids Canal Flood at 28 km/h',
+    `src=${roadFallback.routeSource}, speed=${roadFallback.speedKmh}, avoided=${roadFallback.avoidedHazards.join(',')}`,
+    roadFallback.routeSource === 'Geometric Prototype' && roadFallback.speedKmh === 28 && roadFallback.avoidedHazards.includes('Canal Flood')
+  );
+
   return results;
 }
