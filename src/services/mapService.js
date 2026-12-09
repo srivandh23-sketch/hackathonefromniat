@@ -18,13 +18,26 @@ export class TacticalMapService {
     return typeof window !== 'undefined' ? window.L : null;
   }
 
-  init(containerId, onMapClick) {
+  init(containerId, onMapClick, center = { lat: 12.995, lng: 80.220 }, zoom = 12) {
     const L = this.getL();
-    if (!L || this.map) return false;
+    if (!L) return false;
     const el = document.getElementById(containerId);
     if (!el) return false;
 
-    this.map = L.map(containerId, { zoomControl: true }).setView([12.995, 80.220], 12);
+    if (this.map) {
+      if (this.map.getContainer() === el) return true;
+      const prevCenter = this.map.getCenter();
+      const prevZoom = this.map.getZoom();
+      this.map.remove();
+      this.map = null;
+      this.layers = {};
+      if (prevCenter) {
+        center = { lat: prevCenter.lat, lng: prevCenter.lng };
+        zoom = prevZoom || zoom;
+      }
+    }
+
+    this.map = L.map(containerId, { zoomControl: true }).setView([center.lat, center.lng], zoom);
     const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors'

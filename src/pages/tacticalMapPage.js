@@ -185,7 +185,7 @@ export function renderTacticalMapPage(container, state, mapService, handlers) {
     </div>
   `;
 
-  mapService.init('tactical-map', handlers.onMapClick);
+  mapService.init('tactical-map', handlers.onMapClick, state.mapCenter);
   mapService.renderAll(state);
   mapService.invalidate();
 

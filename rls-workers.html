@@ -1,0 +1,4856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RLS WORKERS — Relief Logistics Swarm</title>
+  <meta name="description" content="RLS WORKERS: Every supply. Every route. One swarm. PS 02 Autonomous Emergency Response and Supply Chain Logistics Swarm." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' role='img' aria-label='RLS WORKERS favicon'>   <rect width='64' height='64' rx='8' fill='#F5F0E6'/>   <polygon points='32,6 56,19 56,45 32,58 8,45 8,19' fill='#FFFDF8' stroke='#B5472B' stroke-width='4' stroke-linejoin='round'/>   <text x='32' y='37' text-anchor='middle' font-family='system-ui, -apple-system, sans-serif' font-size='16' font-weight='800' fill='#1C2226' letter-spacing='1'>RLS</text>   <polyline points='20,50 34,44 48,49' fill='none' stroke='#E3A72F' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/> </svg> " />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
+  <style>
+/* ==========================================================================
+   RLS WORKERS — Design Tokens (Single Source of Colour & Layout Truth)
+   Only the 10 approved palette colours are defined and used across the app.
+   ========================================================================== */
+:root {
+  /* Core Palette */
+  --paper: #F5F0E6;     /* Page background */
+  --card: #FFFDF8;      /* Card / surface background */
+  --ink: #1C2226;       /* Primary text */
+  --muted: #5B6770;     /* Secondary / helper text */
+  --line: #D9D0BE;      /* 1px borders and dividers */
+  --laterite: #B5472B;  /* Primary buttons and brand accent */
+  --palm: #2E5E4E;      /* Success / available / verified */
+  --turmeric: #E3A72F;  /* Warnings / medium priority (dark --ink text only) */
+  --alert: #8E1B1B;     /* High priority / hazards / errors */
+  --river: #2F5F7A;     /* Info / planned routes */
+
+  /* Typography & Geometry */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Tamil", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --shadow-hover: 0 2px 6px rgba(28, 34, 38, 0.08);
+}
+
+/* ==========================================================================
+   RLS WORKERS — Operations Tool Stylesheet
+   Strict rules: solid colours from tokens.css only, 1px borders, 6-8px radius,
+   hover-only shadow, flat solid fills, no blur, no emojis, simple fade-in only.
+   ========================================================================== */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 3px solid var(--laterite);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  background: var(--laterite);
+  color: var(--card);
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  z-index: 9999;
+  text-decoration: none;
+}
+.skip-link:focus {
+  left: 12px;
+}
+
+.ui-icon {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* Top Status Strip */
+.top-status-strip {
+  background: var(--ink);
+  color: var(--paper);
+  border-bottom: 2px solid var(--laterite);
+  padding: 8px 16px;
+  font-size: 0.84rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.strip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.strip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.strip-pill-demo {
+  background: var(--turmeric);
+  color: var(--ink);
+}
+.strip-pill-low {
+  background: var(--palm);
+  color: var(--card);
+}
+.strip-pill-mod {
+  background: var(--turmeric);
+  color: var(--ink);
+}
+.strip-pill-high {
+  background: var(--alert);
+  color: var(--card);
+}
+
+/* Shell Layout */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 40px);
+}
+
+.app-header {
+  background: var(--card);
+  color: var(--ink);
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 600;
+}
+
+.header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-logo {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.brand-subtitle {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.brand-tagline {
+  margin: 1px 0 0;
+  font-size: 0.78rem;
+  color: var(--laterite);
+  font-weight: 700;
+}
+
+.header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--palm);
+}
+.status-dot.demo {
+  background: var(--turmeric);
+}
+
+.header-select,
+.header-btn {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.header-btn:hover,
+.header-select:hover {
+  border-color: var(--laterite);
+  box-shadow: var(--shadow-hover);
+}
+
+.notif-badge {
+  background: var(--laterite);
+  color: var(--card);
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-weight: 800;
+}
+
+/* Desktop Slim Sidebar + Main */
+.shell-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-sidebar {
+  width: 224px;
+  flex-shrink: 0;
+  background: var(--card);
+  color: var(--ink);
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-right: 1px solid var(--line);
+}
+
+.sidebar-section-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 800;
+  padding: 4px 10px 4px;
+}
+
+.nav-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nav-item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav-item:hover {
+  background: var(--paper);
+  border-color: var(--line);
+}
+.nav-item[aria-selected="true"] {
+  background: var(--laterite);
+  color: var(--card);
+  border-color: var(--laterite);
+}
+
+.nav-pill {
+  background: var(--turmeric);
+  color: var(--ink);
+  font-size: 0.72rem;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  font-weight: 800;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.sidebar-footer strong {
+  color: var(--ink);
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 20px 36px;
+  max-width: 1400px;
+}
+
+.tab-view {
+  display: none;
+}
+.tab-view.active {
+  display: block;
+  animation: fadeIn 0.16s ease-out;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-view.active { animation: none; }
+}
+
+/* Mobile Fixed Bottom Tab Bar */
+@media (max-width: 920px) {
+  .shell-body {
+    flex-direction: column;
+  }
+  .app-sidebar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    z-index: 700;
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 6px 6px;
+    border-right: none;
+    border-top: 1px solid var(--line);
+    background: var(--card);
+    overflow-x: auto;
+  }
+  .sidebar-section-label,
+  .sidebar-footer {
+    display: none;
+  }
+  .nav-item {
+    width: auto;
+    flex-direction: column;
+    padding: 6px 8px;
+    font-size: 0.72rem;
+    gap: 3px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .nav-item-label {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .app-main {
+    padding: 14px 12px 84px;
+  }
+  .app-footer {
+    padding-bottom: 78px;
+  }
+}
+
+/* Footer */
+.app-footer {
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  padding: 14px 20px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.app-footer strong {
+  color: var(--ink);
+}
+
+/* Hero / Operational Summary Strip inside Console */
+.hero-panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--laterite);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hero-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+.hero-copy {
+  margin: 3px 0 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+/* Toast Banner */
+.toast-banner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--river);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.toast-banner.error {
+  border-left-color: var(--alert);
+  color: var(--alert);
+}
+.toast-banner.success {
+  border-left-color: var(--palm);
+  color: var(--palm);
+}
+
+/* Grids & KPI Cards */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+@media (min-width: 768px) {
+  .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+.kpi-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+.kpi-card:hover {
+  box-shadow: var(--shadow-hover);
+}
+.kpi-label {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+.kpi-value {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 2px 0;
+}
+.kpi-meta {
+  font-size: 0.74rem;
+  color: var(--palm);
+  font-weight: 700;
+}
+
+.grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.grid-5 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.grid-map-split { display: grid; grid-template-columns: 1fr; gap: 16px; }
+
+@media (min-width: 768px) {
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1120px) {
+  .grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .grid-map-split { grid-template-columns: 1.45fr 1fr; }
+}
+
+/* Cards */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+.card:hover {
+  box-shadow: var(--shadow-hover);
+}
+.card-sub {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.card-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+.card-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.83rem;
+  color: var(--muted);
+}
+
+/* Buttons & Badges (Strict WCAG AA Contrast) */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 8px 13px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn:hover:not(:disabled) {
+  box-shadow: var(--shadow-hover);
+}
+.btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--laterite);
+  color: var(--card);
+}
+.btn-accent {
+  background: var(--palm);
+  color: var(--card);
+}
+.btn-info {
+  background: var(--river);
+  color: var(--card);
+}
+.btn-secondary {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.btn-danger {
+  background: var(--alert);
+  color: var(--card);
+}
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.badge-palm {
+  background: var(--palm);
+  color: var(--card);
+}
+.badge-turmeric {
+  background: var(--turmeric);
+  color: var(--ink);
+}
+.badge-alert {
+  background: var(--alert);
+  color: var(--card);
+}
+.badge-river {
+  background: var(--river);
+  color: var(--card);
+}
+.badge-laterite {
+  background: var(--laterite);
+  color: var(--card);
+}
+.badge-neutral {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+/* Forms & Toolbars */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.form-row label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.input,
+.select,
+.textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.88rem;
+}
+
+.pill-group {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.pill-btn {
+  background: var(--paper);
+  color: var(--ink);
+  border: none;
+  border-right: 1px solid var(--line);
+  padding: 7px 12px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.pill-btn:last-child {
+  border-right: none;
+}
+.pill-btn.active {
+  background: var(--ink);
+  color: var(--card);
+}
+
+/* Agent Cards & Execution Log */
+.agent-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--palm);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-card.running {
+  border-top-color: var(--turmeric);
+}
+.agent-card.warn {
+  border-top-color: var(--alert);
+}
+.agent-kv {
+  font-size: 0.81rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.agent-kv strong {
+  color: var(--ink);
+}
+
+.log-box {
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+}
+.log-entry {
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--muted);
+}
+.log-entry:last-child {
+  border-bottom: none;
+}
+.log-time {
+  color: var(--turmeric);
+  margin-right: 8px;
+}
+.log-agent {
+  color: var(--card);
+  font-weight: 700;
+  margin-right: 8px;
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+th {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 800;
+  white-space: nowrap;
+}
+tr:last-child td {
+  border-bottom: none;
+}
+
+/* Map */
+#tactical-map {
+  width: 100%;
+  height: 470px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  z-index: 1;
+}
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.8rem;
+  margin-top: 10px;
+  color: var(--ink);
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  border: 2px solid var(--card);
+  outline: 1px solid var(--ink);
+}
+
+/* Pipeline & Callouts */
+.rec-highlight {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--laterite);
+  background: var(--paper);
+  padding: 14px;
+  border-radius: var(--radius-sm);
+}
+.step-pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0;
+  font-size: 0.76rem;
+}
+.pipe-step {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 700;
+  background: var(--card);
+}
+.pipe-step.done {
+  background: var(--palm);
+  color: var(--card);
+  border-color: var(--palm);
+}
+.pipe-step.current {
+  background: var(--laterite);
+  color: var(--card);
+  border-color: var(--laterite);
+}
+
+.notice-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--river);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.warn-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--turmeric);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.code-preview {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  overflow-x: auto;
+  max-height: 300px;
+  border: 1px solid var(--line);
+}
+.alert-official {
+  border-left: 4px solid var(--palm);
+}
+.alert-community {
+  border-left: 4px solid var(--turmeric);
+}
+.test-pass {
+  color: var(--palm);
+  font-weight: 800;
+}
+.test-fail {
+  color: var(--alert);
+  font-weight: 800;
+}
+
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link" data-i18n="skipToMain">Skip to main content</a>
+  <div id="aria-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="top-status-strip" class="top-status-strip" role="region" aria-label="Operational status notice"></div>
+  <div class="app-shell">
+    <header id="app-header" class="app-header"></header>
+    <div class="shell-body">
+      <aside id="app-sidebar" class="app-sidebar" aria-label="Primary navigation"></aside>
+      <main id="main-content" class="app-main" tabindex="-1">
+        <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>
+        <section id="tab-console" class="tab-view active" role="tabpanel" aria-labelledby="nav-console"></section>
+        <section id="tab-map" class="tab-view" role="tabpanel" aria-labelledby="nav-map"></section>
+        <section id="tab-orders" class="tab-view" role="tabpanel" aria-labelledby="nav-orders"></section>
+        <section id="tab-supplies" class="tab-view" role="tabpanel" aria-labelledby="nav-supplies"></section>
+        <section id="tab-rbac" class="tab-view" role="tabpanel" aria-labelledby="nav-rbac"></section>
+      </main>
+    </div>
+    <footer id="app-footer" class="app-footer"></footer>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+  <script>
+(function () {
+  'use strict';
+// --- src\utils\validation.js ---
+/**
+ * Input sanitization & escaping helpers.
+ */
+function sanitizeText(value) {
+  return String(value == null ? '' : value)
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim();
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function clampPositiveInt(value, min = 1, max = 1000) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return null;
+  if (n < min || n > max) return null;
+  return n;
+}
+
+// --- src\utils\distance.js ---
+/**
+ * Geographic distance & local tangent-plane projection helpers.
+ */
+function toRad(deg) {
+  return (deg * Math.PI) / 180;
+}
+
+/**
+ * Compute great-circle Haversine distance in kilometers.
+ */
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function toLocalKm(point, refLat, refLng) {
+  const cosLat = Math.cos(toRad(refLat));
+  return {
+    x: (point.lng - refLng) * 111.32 * cosLat,
+    y: (point.lat - refLat) * 110.574
+  };
+}
+
+function toLatLng(localKm, refLat, refLng) {
+  const cosLat = Math.cos(toRad(refLat));
+  return {
+    lat: refLat + localKm.y / 110.574,
+    lng: refLng + localKm.x / (111.32 * cosLat)
+  };
+}
+
+// --- src\utils\permissions.js ---
+/**
+ * Prototype RBAC Matrix for RLS WORKERS.
+ * Note: Frontend role switching is for demonstration only; real security is enforced
+ * server-side via Firebase Auth custom claims + firestore.rules.
+ */
+const ROLES = ['Public', 'Volunteer', 'Supplier', 'Coordinator', 'Admin'];
+
+const PERMISSIONS = {
+  viewPublicDashboard: ['Public', 'Volunteer', 'Supplier', 'Coordinator', 'Admin'],
+  submitRequest: ['Public', 'Volunteer', 'Supplier', 'Coordinator', 'Admin'],
+  submitCommunityReport: ['Public', 'Volunteer', 'Supplier', 'Coordinator', 'Admin'],
+  flagListing: ['Public', 'Volunteer', 'Supplier', 'Coordinator', 'Admin'],
+  runOrchestration: ['Coordinator', 'Admin'],
+  proposeOrder: ['Coordinator', 'Admin'],
+  confirmOrder: ['Coordinator', 'Admin'],
+  rejectOrder: ['Coordinator', 'Admin'],
+  acceptDeclineOrder: ['Volunteer', 'Admin'],
+  updateDeliveryTransit: ['Volunteer', 'Coordinator', 'Admin'],
+  volunteerGpsOptIn: ['Volunteer', 'Admin'],
+  updateVolunteerProfile: ['Volunteer', 'Coordinator', 'Admin'],
+  placeHazard: ['Coordinator', 'Admin'],
+  manageCentres: ['Coordinator', 'Admin'],
+  manageSupplies: ['Supplier', 'Coordinator', 'Admin'],
+  verifyCommunityReport: ['Coordinator', 'Admin'],
+  manageSystemConfig: ['Admin']
+};
+
+function hasPermission(role, action) {
+  const allowed = PERMISSIONS[action];
+  if (!allowed) return false;
+  return allowed.includes(role);
+}
+
+// --- src\utils\i18n.js ---
+/**
+ * Bilingual dictionary (English + Tamil) for RLS WORKERS.
+ * Brand name "RLS WORKERS" stays in Latin letters across both languages.
+ */
+const I18N = {
+  en: {
+    skipToMain: 'Skip to main content',
+    subtitle: 'Relief Logistics Swarm',
+    tagline: 'Every supply. Every route. One swarm.',
+    demoDataLabel: 'DEMO DATA',
+    weatherRiskLabel: 'Weather Risk',
+    prototypeShort: 'Rule-based prototype (not trained AI)',
+    prototypeBanner: 'Rule-based prototype, not a trained AI model. Modules are ready for future AI integration.',
+    emergencyDisclaimer: 'Prototype only, not an official emergency service. For urgent danger, call 112 or your local emergency number.',
+    navGroupLabel: 'Operations',
+    navConsole: 'Swarm Console',
+    navMap: 'Map & Directory',
+    navOrders: 'Orders & Fleet',
+    navSupplies: 'Supplies & Centres',
+    navRbac: 'Account & Tests',
+    systemDemo: 'DEMO Mode Active',
+    systemLive: 'Open-Meteo Live + Demo DB',
+    activeRoleLabel: 'Active Role',
+    rolePrefix: 'Role',
+    runSwarm: 'Run Swarm Orchestration',
+    verifyAuthorities: 'Prototype – verify with local authorities',
+    heroTitle: 'Autonomous Emergency Response & Supply Chain Logistics Swarm',
+    heroCopy: 'Coordinate weather risk, supplier stock, relief centre distance, hazard detours, and human-confirmed dispatch.',
+    emptyOrders: 'No delivery orders yet. Run Swarm Orchestration and create a Proposed Match.',
+    emptySupplies: 'No matching supply listings found for the current filter.'
+  },
+  ta: {
+    skipToMain: 'முதன்மை பகுதிக்குச் செல்லவும்',
+    subtitle: 'நிவாரண விநியோக குழு',
+    tagline: 'ஒவ்வொரு பொருளும். ஒவ்வொரு பாதையும். ஒரு குழு.',
+    demoDataLabel: 'DEMO DATA',
+    weatherRiskLabel: 'வானிலை அபாயம்',
+    prototypeShort: 'விதி-அடிப்படையிலான முன்மாதிரி (AI மாதிரி அல்ல)',
+    prototypeBanner: 'விதி-அடிப்படையிலான முன்மாதிரி, பயிற்சி பெற்ற AI மாதிரி அல்ல. எதிர்கால AI இணைப்புக்குத் தயாராக உள்ளது.',
+    emergencyDisclaimer: 'இது ஒரு முன்மாதிரி மட்டுமே; அதிகாரப்பூர்வ அவசர சேவை அல்ல. அவசர ஆபத்திற்கு 112 அல்லது உள்ளூர் அவசர எண்ணை அழைக்கவும்.',
+    navGroupLabel: 'செயல்பாடுகள்',
+    navConsole: 'RLS WORKERS குழு',
+    navMap: 'வரைபடம் & பட்டியல்',
+    navOrders: 'ஆணைகள் & வாகனங்கள்',
+    navSupplies: 'பொருட்கள் & மையங்கள்',
+    navRbac: 'கணக்கு & சோதனைகள்',
+    systemDemo: 'DEMO நிலை',
+    systemLive: 'நேரலை வானிலை + DEMO',
+    activeRoleLabel: 'செயலில் உள்ள பங்கு',
+    rolePrefix: 'பங்கு',
+    runSwarm: 'குழு இயக்கத்தைத் தொடங்கு',
+    verifyAuthorities: 'முன்மாதிரி – உள்ளூர் அதிகாரிகளிடம் சரிபார்க்கவும்',
+    heroTitle: 'RLS WORKERS அவசர உதவி மற்றும் விநியோக குழு',
+    heroCopy: 'வானிலை அபாயம், இருப்பு நிலை, நிவாரண மைய தூரம், மாற்றுப் பாதைகள் மற்றும் மனித ஒப்புதலை ஒருங்கிணைக்கவும்.',
+    emptyOrders: 'விநியோக ஆணைகள் இல்லை. குழு இயக்கத்தைத் தொடங்கி முன்மொழிவை உருவாக்கவும்.',
+    emptySupplies: 'தேர்ந்தெடுத்த வடிகட்டிக்குப் பொருந்தும் பொருட்கள் இல்லை.'
+  }
+};
+
+const CATEGORY_LABELS = {
+  Water: { en: 'Water', ta: 'குடிநீர்' },
+  Food: { en: 'Food', ta: 'உணவு' },
+  Clothes: { en: 'Clothes', ta: 'உடைகள்' },
+  'First Aid': { en: 'First Aid', ta: 'முதலுதவி' },
+  Power: { en: 'Power', ta: 'மின்சாரம்' }
+};
+
+// --- src\components\icons.js ---
+/**
+ * Consistent 2px-stroke inline SVG line-icon set (no emojis).
+ * All icons inherit currentColor and stay accessible via aria-hidden="true".
+ */
+const ICON_PATHS = {
+  swarm: '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.5 7.2L6.5 15.8M13.5 7.2l4 8.6M7.5 18h9"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/>',
+  truck: '<path d="M1 4h13v11H1z"/><path d="M14 8h4l4 4v3h-8V8z"/><circle cx="5.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+  cloudRain: '<path d="M6 15h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.2 6.5 4.2 4.2 0 0 0 6 15z"/><path d="M8 18v2M12 18v2M16 18v2"/>',
+  alert: '<path d="M12 3L2 20h20L12 3z"/><path d="M12 9v5M12 17h.01"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 6-2 8-2 8h16s-2-2-2-8z"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+  play: '<polygon points="6,4 20,12 6,20"/>',
+  check: '<polyline points="4,12 9,17 20,6"/>',
+  cross: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
+  pin: '<path d="M12 21s-6-5.5-6-10a6 6 0 1 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.5-4.5L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.5L21 15"/><path d="M21 20v-5h-5"/>',
+  flag: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  download: '<path d="M12 3v12"/><polyline points="7,10 12,15 17,10"/><path d="M4 19h16"/>',
+  search: '<circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>',
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 19a4.5 4.5 0 0 1 6-3"/>',
+  building: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-5h4v5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/>'
+};
+
+function icon(name, size = 16, extraClass = '') {
+  const path = ICON_PATHS[name] || ICON_PATHS.check;
+  const cls = extraClass ? `ui-icon ${extraClass}` : 'ui-icon';
+  return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+}
+
+// --- src\data\demoData.js ---
+/**
+ * Fictional DEMO DATA dataset for RLS WORKERS.
+ * Covers: users, supplies, requests, reliefCentres, volunteers, hazards,
+ * vehicles, deliveryOrders, alerts, communityReports, and preparedness checklist.
+ * Privacy rule: zero personal phone numbers, emails, or exact home addresses are stored.
+ */
+function createDemoDataset() {
+  return {
+    users: [
+      { id: 'USR-PUB', label: 'Public Observer (DEMO)', role: 'Public' },
+      { id: 'USR-VOL', label: 'Volunteer Driver #12 (DEMO)', role: 'Volunteer' },
+      { id: 'USR-SUP', label: 'Regional Depot Manager (DEMO)', role: 'Supplier' },
+      { id: 'USR-CRD', label: 'Ops Coordinator (DEMO)', role: 'Coordinator' },
+      { id: 'USR-ADM', label: 'System Admin (DEMO)', role: 'Admin' }
+    ],
+    reliefCentres: [
+      {
+        id: 'RC-01',
+        name: 'Velachery Civic Shelter (DEMO)',
+        area: 'Velachery Sector',
+        publicAddress: 'Velachery Bus Terminus Civic Complex',
+        facilities: ['Drinking Water', 'Dry Rations', 'First Aid Desk'],
+        accessibility: 'Step-free ramp and ground-floor washrooms',
+        verified: true,
+        lat: 12.9785,
+        lng: 80.2206,
+        capacity: 450,
+        occupancy: 290,
+        status: 'Open',
+        updatedAt: '10:15 IST'
+      },
+      {
+        id: 'RC-02',
+        name: 'Adyar Coastal Relief Hall (DEMO)',
+        area: 'Adyar East',
+        publicAddress: 'Adyar Signal Public Hall',
+        facilities: ['Drinking Water', 'Medical Aid', 'Backup Power'],
+        accessibility: 'Accessible entrance and wide corridor',
+        verified: true,
+        lat: 13.0067,
+        lng: 80.2565,
+        capacity: 320,
+        occupancy: 185,
+        status: 'Open',
+        updatedAt: '10:08 IST'
+      },
+      {
+        id: 'RC-03',
+        name: 'Tambaram Municipal Hall (DEMO)',
+        area: 'Tambaram',
+        publicAddress: 'Tambaram Municipal Ground Gate',
+        facilities: ['Community Kitchen', 'Drinking Water', 'Clothing Bank'],
+        accessibility: 'Ground-level hall with tactile signage',
+        verified: true,
+        lat: 12.9249,
+        lng: 80.1000,
+        capacity: 600,
+        occupancy: 215,
+        status: 'Open',
+        updatedAt: '09:50 IST'
+      },
+      {
+        id: 'RC-04',
+        name: 'Anna Nagar Community Hub (DEMO)',
+        area: 'Anna Nagar',
+        publicAddress: 'Anna Nagar West Extension Hall',
+        facilities: ['Drinking Water', 'Waiting Area'],
+        accessibility: 'Ground-floor entry (ramp pending check)',
+        verified: false,
+        lat: 13.0850,
+        lng: 80.2101,
+        capacity: 400,
+        occupancy: 120,
+        status: 'Open',
+        updatedAt: '09:35 IST'
+      }
+    ],
+    supplies: [
+      { id: 'SUP-01', itemKey: 'water_packs', itemName: 'Clean Water Packs (DEMO)', category: 'Water', supplierId: 'DEP-A', supplierName: 'Guindy Logistics Hub (DEMO)', supplierArea: 'Guindy', lat: 13.0067, lng: 80.2206, totalStock: 140, reservedStock: 20, updatedAt: '10:15 IST' },
+      { id: 'SUP-02', itemKey: 'food_kits', itemName: 'Emergency Food Kits (DEMO)', category: 'Food', supplierId: 'DEP-A', supplierName: 'Guindy Logistics Hub (DEMO)', supplierArea: 'Guindy', lat: 13.0067, lng: 80.2206, totalStock: 95, reservedStock: 10, updatedAt: '10:12 IST' },
+      { id: 'SUP-03', itemKey: 'water_packs', itemName: 'Clean Water Packs (DEMO)', category: 'Water', supplierId: 'DEP-B', supplierName: 'T. Nagar Central Depot (DEMO)', supplierArea: 'T. Nagar', lat: 13.0418, lng: 80.2341, totalStock: 220, reservedStock: 0, updatedAt: '10:05 IST' },
+      { id: 'SUP-04', itemKey: 'med_kits', itemName: 'First Aid Kits (DEMO)', category: 'First Aid', supplierId: 'DEP-B', supplierName: 'T. Nagar Central Depot (DEMO)', supplierArea: 'T. Nagar', lat: 13.0418, lng: 80.2341, totalStock: 85, reservedStock: 0, updatedAt: '09:55 IST' },
+      { id: 'SUP-05', itemKey: 'water_packs', itemName: 'Clean Water Packs (DEMO)', category: 'Water', supplierId: 'DEP-C', supplierName: 'Perungudi South Warehouse (DEMO)', supplierArea: 'Perungudi', lat: 12.9611, lng: 80.2417, totalStock: 35, reservedStock: 15, updatedAt: '10:18 IST' },
+      { id: 'SUP-06', itemKey: 'food_kits', itemName: 'Emergency Food Kits (DEMO)', category: 'Food', supplierId: 'DEP-C', supplierName: 'Perungudi South Warehouse (DEMO)', supplierArea: 'Perungudi', lat: 12.9611, lng: 80.2417, totalStock: 18, reservedStock: 0, updatedAt: '09:50 IST' },
+      { id: 'SUP-07', itemKey: 'med_kits', itemName: 'First Aid Kits (DEMO)', category: 'First Aid', supplierId: 'DEP-C', supplierName: 'Perungudi South Warehouse (DEMO)', supplierArea: 'Perungudi', lat: 12.9611, lng: 80.2417, totalStock: 12, reservedStock: 0, updatedAt: '09:50 IST' },
+      { id: 'SUP-08', itemKey: 'clothes_kits', itemName: 'Warm Clothes & Blankets (DEMO)', category: 'Clothes', supplierId: 'DEP-D', supplierName: 'Anna Nagar Reserve Depot (DEMO)', supplierArea: 'Anna Nagar', lat: 13.0850, lng: 80.2101, totalStock: 120, reservedStock: 0, updatedAt: '09:40 IST' },
+      { id: 'SUP-09', itemKey: 'clothes_kits', itemName: 'Warm Clothes & Blankets (DEMO)', category: 'Clothes', supplierId: 'DEP-A', supplierName: 'Guindy Logistics Hub (DEMO)', supplierArea: 'Guindy', lat: 13.0067, lng: 80.2206, totalStock: 40, reservedStock: 0, updatedAt: '09:42 IST' },
+      { id: 'SUP-10', itemKey: 'water_packs', itemName: 'Clean Water Packs (DEMO)', category: 'Water', supplierId: 'DEP-D', supplierName: 'Anna Nagar Reserve Depot (DEMO)', supplierArea: 'Anna Nagar', lat: 13.0850, lng: 80.2101, totalStock: 260, reservedStock: 0, updatedAt: '09:40 IST' }
+    ],
+    requests: [
+      {
+        id: 'REQ-101',
+        itemKey: 'water_packs',
+        itemName: 'Clean Water Packs',
+        category: 'Water',
+        qty: 55,
+        priority: 'High',
+        area: 'Velachery Approx. Zone (DEMO)',
+        landmark: 'Near Velachery Bus Terminus',
+        description: 'Drinking water packets needed for local shelter cluster.',
+        lat: 12.9815,
+        lng: 80.2180,
+        approxRadiusKm: 0.7,
+        createdAt: '09:45 IST'
+      },
+      {
+        id: 'REQ-102',
+        itemKey: 'med_kits',
+        itemName: 'First Aid Kits',
+        category: 'First Aid',
+        qty: 30,
+        priority: 'High',
+        area: 'Adyar Approx. Zone (DEMO)',
+        landmark: 'Adyar Signal Public Square',
+        description: 'Basic dressing and antiseptic kits for relief post.',
+        lat: 13.0110,
+        lng: 80.2520,
+        approxRadiusKm: 0.6,
+        createdAt: '10:02 IST'
+      },
+      {
+        id: 'REQ-103',
+        itemKey: 'food_kits',
+        itemName: 'Emergency Food Kits',
+        category: 'Food',
+        qty: 45,
+        priority: 'Medium',
+        area: 'Tambaram East Approx. Zone (DEMO)',
+        landmark: 'Municipal Ground Gate',
+        description: 'Dry rations and ready-to-eat packets.',
+        lat: 12.9310,
+        lng: 80.1250,
+        approxRadiusKm: 0.85,
+        createdAt: '10:20 IST'
+      },
+      {
+        id: 'REQ-104',
+        itemKey: 'clothes_kits',
+        itemName: 'Warm Clothes & Blankets',
+        category: 'Clothes',
+        qty: 190,
+        priority: 'Low',
+        area: 'Perungudi Approx. Zone (DEMO)',
+        landmark: 'OMR Community Hall',
+        description: 'Dry clothing sets for rain-affected households (demonstrates regional shortage alert).',
+        lat: 12.9640,
+        lng: 80.2440,
+        approxRadiusKm: 0.75,
+        createdAt: '10:28 IST'
+      }
+    ],
+    volunteers: [
+      {
+        id: 'VOL-01',
+        codename: 'Volunteer Unit V-12 (DEMO)',
+        serviceArea: 'Guindy - Velachery Corridor',
+        supportCategory: 'Transport & Delivery',
+        verified: true,
+        availability: 'Available',
+        lat: 12.9960,
+        lng: 80.2150,
+        serviceRadiusKm: 2.2
+      },
+      {
+        id: 'VOL-02',
+        codename: 'Volunteer Unit V-19 (DEMO)',
+        serviceArea: 'Adyar - T. Nagar Sector',
+        supportCategory: 'First Aid Support',
+        verified: true,
+        availability: 'Available',
+        lat: 13.0250,
+        lng: 80.2430,
+        serviceRadiusKm: 2.0
+      },
+      {
+        id: 'VOL-03',
+        codename: 'Volunteer Unit V-24 (DEMO)',
+        serviceArea: 'Perungudi - OMR Zone',
+        supportCategory: 'Shelter Logistics',
+        verified: false,
+        availability: 'Standby',
+        lat: 12.9620,
+        lng: 80.2430,
+        serviceRadiusKm: 1.8
+      }
+    ],
+    hazards: [
+      {
+        id: 'HAZ-1',
+        name: 'Velachery Main Rd Floodwater (DEMO)',
+        category: 'Flooded Road',
+        description: 'Standing water reported along main approach road.',
+        lat: 12.9935,
+        lng: 80.2193,
+        radiusKm: 0.65
+      },
+      {
+        id: 'HAZ-2',
+        name: 'Adyar Causeway Blocked (DEMO)',
+        category: 'Blocked Bridge',
+        description: 'Bridge inspection and traffic closure active.',
+        lat: 13.0160,
+        lng: 80.2380,
+        radiusKm: 0.55
+      }
+    ],
+    vehicles: [
+      { id: 'VAN-01', label: 'Relief Van 01 (DEMO)', capacityUnits: 120, status: 'Idle', lat: 13.0067, lng: 80.2206 },
+      { id: 'VAN-02', label: 'Relief Van 02 (DEMO)', capacityUnits: 150, status: 'Idle', lat: 13.0418, lng: 80.2341 },
+      { id: 'TRK-03', label: 'Supply Truck 03 (DEMO)', capacityUnits: 300, status: 'Idle', lat: 13.0850, lng: 80.2101 }
+    ],
+    deliveryOrders: [
+      {
+        id: 'ORD-501',
+        allocationId: 'ALLOC-REQ-101-DEP-A-501',
+        requestId: 'REQ-101',
+        supplyId: 'SUP-01',
+        supplierId: 'DEP-A',
+        supplierName: 'Guindy Logistics Hub (DEMO)',
+        destinationArea: 'Velachery Approx. Zone (DEMO)',
+        itemKey: 'water_packs',
+        itemName: 'Clean Water Packs (DEMO)',
+        qty: 20,
+        status: 'COORDINATOR CONFIRMS',
+        vehicleId: 'VAN-01',
+        volunteerId: 'VOL-01',
+        vehicleProgress: 0,
+        avoidedHazards: ['Velachery Main Rd Floodwater (DEMO)'],
+        waypoints: [
+          { lat: 13.0067, lng: 80.2206 },
+          { lat: 12.9990, lng: 80.2095 },
+          { lat: 12.9870, lng: 80.2090 },
+          { lat: 12.9815, lng: 80.2180 }
+        ],
+        distanceKm: 3.9,
+        etaMin: 11,
+        history: ['09:50 IST — Proposed Match created', '10:01 IST — Coordinator CONFIRMED (awaiting Volunteer)']
+      }
+    ],
+    alerts: [
+      {
+        id: 'ADV-1',
+        authority: 'Sample Regional Disaster Office (SAMPLE ONLY)',
+        severity: 'MODERATE',
+        issuedAt: '10:00 IST',
+        message: 'Sample advisory: Waterlogging observed along low-lying Velachery corridors. Verify corridor access with local authorities.'
+      },
+      {
+        id: 'ADV-2',
+        authority: 'Sample Meteorological Bulletin (SAMPLE ONLY)',
+        severity: 'LOW',
+        issuedAt: '08:30 IST',
+        message: 'Sample advisory: Passing coastal showers expected through afternoon.'
+      }
+    ],
+    communityReports: [
+      {
+        id: 'COM-1',
+        area: 'Guindy Railway Subway (DEMO)',
+        submittedAt: '10:15 IST',
+        text: 'Knee-deep water near underpass; supply vans advised to bypass.',
+        verified: false,
+        flaggedCount: 0
+      },
+      {
+        id: 'COM-2',
+        area: 'Perungudi Service Lane (DEMO)',
+        submittedAt: '10:30 IST',
+        text: 'Northbound service lane clear for medium vans.',
+        verified: true,
+        flaggedCount: 0
+      }
+    ],
+    checklist: [
+      { id: 'chk-water', label: 'Drinking water and purification tablets sealed', checked: true },
+      { id: 'chk-food', label: 'Essential dry food kits inspected and packed', checked: true },
+      { id: 'chk-clothes', label: 'Dry clothes and blankets packed in waterproof bags', checked: true },
+      { id: 'chk-firstaid', label: 'First aid supplies and expiry dates checked', checked: false },
+      { id: 'chk-docs', label: 'Dispatch manifests and local permits ready', checked: true },
+      { id: 'chk-contacts', label: 'Emergency coordinator and depot contact roster verified', checked: false }
+    ]
+  };
+}
+
+// --- src\services\firebaseService.js ---
+/**
+ * Optional Firebase Authentication & Cloud Firestore connector for RLS WORKERS.
+ * Automatically falls back to zero-config DEMO mode with localStorage persistence
+ * when Firebase environment credentials are absent.
+ */
+const STORAGE_KEY = 'rls_workers_demo_v1';
+
+function getFirebaseEnvConfig() {
+  const env = (typeof window !== 'undefined' && window.__RLS_ENV__) ? window.__RLS_ENV__ : {};
+  const cfg = {
+    apiKey: env.VITE_FIREBASE_API_KEY || '',
+    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || '',
+    projectId: env.VITE_FIREBASE_PROJECT_ID || '',
+    storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || '',
+    messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+    appId: env.VITE_FIREBASE_APP_ID || ''
+  };
+  const configured = Boolean(cfg.apiKey && cfg.projectId && cfg.appId);
+  return { configured, cfg };
+}
+
+async function initFirebaseOptional() {
+  const { configured, cfg } = getFirebaseEnvConfig();
+  if (!configured) {
+    return {
+      mode: 'DEMO',
+      configured: false,
+      message: 'Firebase credentials not configured; running cleanly in local DEMO mode.'
+    };
+  }
+  try {
+    const appMod = await import('firebase/app');
+    const authMod = await import('firebase/auth');
+    const fsMod = await import('firebase/firestore');
+    const app = appMod.initializeApp(cfg);
+    return {
+      mode: 'FIREBASE',
+      configured: true,
+      app,
+      auth: authMod.getAuth(app),
+      db: fsMod.getFirestore(app),
+      authMod,
+      fsMod,
+      message: `Connected to Firebase project ${cfg.projectId}.`
+    };
+  } catch (err) {
+    return {
+      mode: 'DEMO',
+      configured: false,
+      message: `Firebase unavailable (${err.message}); operating in DEMO mode.`
+    };
+  }
+}
+
+async function signInFirebaseEmail(firebaseStatus, email, password) {
+  if (!firebaseStatus?.configured || !firebaseStatus.auth || !firebaseStatus.authMod) {
+    return { ok: false, reason: 'Firebase Auth is not configured; using DEMO role session.' };
+  }
+  try {
+    const cred = await firebaseStatus.authMod.signInWithEmailAndPassword(
+      firebaseStatus.auth,
+      email,
+      password
+    );
+    const tokenRes = await cred.user.getIdTokenResult();
+    const role = tokenRes?.claims?.role || 'Public';
+    return { ok: true, uid: cred.user.uid, role };
+  } catch (err) {
+    return { ok: false, reason: err.message };
+  }
+}
+
+async function signOutFirebase(firebaseStatus) {
+  if (!firebaseStatus?.configured || !firebaseStatus.auth || !firebaseStatus.authMod) {
+    return { ok: true };
+  }
+  await firebaseStatus.authMod.signOut(firebaseStatus.auth);
+  return { ok: true };
+}
+
+async function saveHazardToFirestoreOptional(firebaseStatus, hazard) {
+  if (!firebaseStatus?.configured || !firebaseStatus.db || !firebaseStatus.fsMod) {
+    return { ok: true, persisted: 'DEMO' };
+  }
+  try {
+    const { doc, setDoc } = firebaseStatus.fsMod;
+    await setDoc(doc(firebaseStatus.db, 'hazards', hazard.id), hazard);
+    return { ok: true, persisted: 'FIREBASE' };
+  } catch (err) {
+    return { ok: false, reason: err.message };
+  }
+}
+
+function saveDemoSnapshot(snapshot) {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadDemoSnapshot() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearDemoSnapshot() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+// --- src\services\weatherService.js ---
+/**
+ * Open-Meteo weather integration with transparent fallback to labelled DEMO weather data.
+ * Never presents rule-based risk classifications as official government emergency warnings.
+ */
+function classifyWeatherRisk(rainfallMm, windKmh) {
+  if (rainfallMm >= 20 || windKmh >= 45) return 'HIGH';
+  if (rainfallMm >= 5 || windKmh >= 25) return 'MODERATE';
+  return 'LOW';
+}
+
+function buildDemoWeather(zone) {
+  const highZone = zone.priority === 'High' && zone.lat < 13.0;
+  const temperatureC = highZone ? 27.4 : 29.8;
+  const rainfallMm = highZone ? 14.2 : 3.4;
+  const windKmh = highZone ? 28.5 : 16.2;
+  const precipProb = highZone ? 72 : 25;
+  return {
+    area: zone.area,
+    lat: zone.lat,
+    lng: zone.lng,
+    temperatureC,
+    rainfallMm,
+    windKmh,
+    precipProb,
+    forecastSummary: `DEMO DATA: Simulated next-hour precipitation chance ${precipProb}% with light-to-moderate coastal gusts.`,
+    riskLevel: classifyWeatherRisk(rainfallMm, windKmh),
+    source: 'DEMO Fallback (Simulated Weather)',
+    fetchedAt: new Date().toLocaleTimeString(),
+    lastSuccessAt: null,
+    isDemo: true,
+    error: null
+  };
+}
+
+async function fetchWeatherForZone(zone, { forceDemo = false, lastSuccessAt = null } = {}) {
+  if (forceDemo) {
+    const demo = buildDemoWeather(zone);
+    demo.lastSuccessAt = lastSuccessAt;
+    return demo;
+  }
+
+  try {
+    const url =
+      `https://api.open-meteo.com/v1/forecast` +
+      `?latitude=${encodeURIComponent(zone.lat)}` +
+      `&longitude=${encodeURIComponent(zone.lng)}` +
+      `&current=temperature_2m,rain,wind_speed_10m` +
+      `&hourly=precipitation_probability` +
+      `&forecast_days=1`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    const temperatureC = Number(data?.current?.temperature_2m ?? 28.0);
+    const rainfallMm = Number(data?.current?.rain ?? 0);
+    const windKmh = Number(data?.current?.wind_speed_10m ?? 0);
+    const precipProb = Number(data?.hourly?.precipitation_probability?.[0] ?? 0);
+    const nowTime = new Date().toLocaleTimeString();
+
+    return {
+      area: zone.area,
+      lat: zone.lat,
+      lng: zone.lng,
+      temperatureC,
+      rainfallMm,
+      windKmh,
+      precipProb,
+      forecastSummary: `Open-Meteo forecast: ${precipProb}% precipitation probability next hour (prototype weather risk, not an official alert).`,
+      riskLevel: classifyWeatherRisk(rainfallMm, windKmh),
+      source: 'Open-Meteo Live API',
+      fetchedAt: nowTime,
+      lastSuccessAt: nowTime,
+      isDemo: false,
+      error: null
+    };
+  } catch (err) {
+    const fallback = buildDemoWeather(zone);
+    fallback.source = `DEMO Fallback (Open-Meteo unreachable: ${err.message})`;
+    fallback.lastSuccessAt = lastSuccessAt;
+    fallback.error = err.message;
+    return fallback;
+  }
+}
+
+// --- src\services\inventoryService.js ---
+/**
+ * Safe inventory & stock allocation operations.
+ * Guarantees zero negative stock and prevents duplicate allocation for the same allocationId.
+ */
+
+function getAvailableStock(supply) {
+  if (!supply) return 0;
+  return Math.max(0, Number(supply.totalStock || 0) - Number(supply.reservedStock || 0));
+}
+
+function getStockStatus(supply) {
+  const avail = getAvailableStock(supply);
+  if (avail <= 0) return 'Out of Stock';
+  if (avail <= 20) return 'Low Stock';
+  return 'In Stock';
+}
+
+/**
+ * Atomically reserve stock for an allocationId.
+ * Prevents negative stock and rejects duplicate allocationId reservations.
+ */
+function reserveStock(supply, qty, allocationId, allocationRegistry = new Set()) {
+  if (!supply) return { ok: false, reason: 'Supply record not found.' };
+  const amount = Number(qty);
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(amount)) {
+    return { ok: false, reason: 'Reservation quantity must be a positive integer.' };
+  }
+  if (!allocationId) {
+    return { ok: false, reason: 'allocationId is required to prevent double allocation.' };
+  }
+  if (allocationRegistry.has(allocationId)) {
+    return { ok: false, reason: `Duplicate allocation blocked (${allocationId} already reserved).` };
+  }
+  const available = getAvailableStock(supply);
+  if (amount > available) {
+    return { ok: false, reason: `Insufficient unreserved stock (${available} available, ${amount} requested).` };
+  }
+
+  supply.reservedStock = Number(supply.reservedStock || 0) + amount;
+  supply.updatedAt = new Date().toLocaleTimeString();
+  allocationRegistry.add(allocationId);
+
+  return {
+    ok: true,
+    allocationId,
+    reservedQty: amount,
+    remainingAvailable: getAvailableStock(supply)
+  };
+}
+
+/**
+ * Release previously reserved stock (e.g., on Coordinator rejection or Volunteer decline).
+ */
+function releaseStock(supply, qty, allocationId, allocationRegistry = new Set()) {
+  if (!supply) return { ok: false, reason: 'Supply record not found.' };
+  const amount = Number(qty);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, reason: 'Release quantity must be positive.' };
+  }
+  if (supply.reservedStock < amount) {
+    return { ok: false, reason: 'Cannot release more than currently reserved stock.' };
+  }
+  supply.reservedStock = Math.max(0, supply.reservedStock - amount);
+  supply.updatedAt = new Date().toLocaleTimeString();
+  if (allocationId) allocationRegistry.delete(allocationId);
+  return { ok: true, remainingAvailable: getAvailableStock(supply) };
+}
+
+/**
+ * Finalize delivery: deducts from both totalStock and reservedStock atomically.
+ */
+function commitDelivery(supply, qty, allocationId, allocationRegistry = new Set()) {
+  if (!supply) return { ok: false, reason: 'Supply record not found.' };
+  const amount = Number(qty);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, reason: 'Commit quantity must be positive.' };
+  }
+  if (supply.reservedStock < amount || supply.totalStock < amount) {
+    return { ok: false, reason: 'Invariant violation: insufficient reserved or total stock to commit.' };
+  }
+  supply.reservedStock = Math.max(0, supply.reservedStock - amount);
+  supply.totalStock = Math.max(0, supply.totalStock - amount);
+  supply.updatedAt = new Date().toLocaleTimeString();
+  if (allocationId) allocationRegistry.delete(allocationId);
+  return { ok: true, totalStock: supply.totalStock, remainingAvailable: getAvailableStock(supply) };
+}
+
+function restockSupply(supply, addQty) {
+  const amount = Number(addQty);
+  if (!supply || !Number.isFinite(amount) || amount <= 0 || !Number.isInteger(amount)) {
+    return { ok: false, reason: 'Restock quantity must be a positive integer.' };
+  }
+  supply.totalStock = Number(supply.totalStock || 0) + amount;
+  supply.updatedAt = new Date().toLocaleTimeString();
+  return { ok: true, totalStock: supply.totalStock, available: getAvailableStock(supply) };
+}
+
+// --- src\services\orderService.js ---
+
+/**
+ * Valid human-in-the-loop order statuses & strict transition rules.
+ */
+const ORDER_STATUS = {
+  PROPOSED: 'PROPOSED MATCH',
+  CONFIRMED: 'COORDINATOR CONFIRMS',
+  REJECTED: 'COORDINATOR REJECTED',
+  ACCEPTED: 'VOLUNTEER ACCEPTS',
+  DECLINED: 'VOLUNTEER DECLINES',
+  IN_TRANSIT: 'IN TRANSIT',
+  DELIVERED: 'DELIVERED'
+};
+
+const VALID_TRANSITIONS = {
+  [ORDER_STATUS.PROPOSED]: {
+    confirm: { next: ORDER_STATUS.CONFIRMED, permission: 'confirmOrder' },
+    reject: { next: ORDER_STATUS.REJECTED, permission: 'rejectOrder', releaseStock: true }
+  },
+  [ORDER_STATUS.CONFIRMED]: {
+    accept: { next: ORDER_STATUS.ACCEPTED, permission: 'acceptDeclineOrder' },
+    decline: { next: ORDER_STATUS.DECLINED, permission: 'acceptDeclineOrder', releaseStock: true }
+  },
+  [ORDER_STATUS.ACCEPTED]: {
+    startTransit: { next: ORDER_STATUS.IN_TRANSIT, permission: 'updateDeliveryTransit' }
+  },
+  [ORDER_STATUS.IN_TRANSIT]: {
+    markDelivered: { next: ORDER_STATUS.DELIVERED, permission: 'updateDeliveryTransit', commitStock: true }
+  }
+};
+
+function transitionDeliveryOrder(order, action, role, supplies, allocationRegistry, vehicles = []) {
+  if (!order) return { ok: false, reason: 'Order not found.' };
+  const stateMap = VALID_TRANSITIONS[order.status];
+  if (!stateMap || !stateMap[action]) {
+    return { ok: false, reason: `Invalid transition "${action}" from status "${order.status}".` };
+  }
+  const spec = stateMap[action];
+  if (!hasPermission(role, spec.permission)) {
+    return { ok: false, reason: `Role "${role}" is not permitted to perform "${action}".` };
+  }
+
+  const supply = supplies.find((s) => s.id === order.supplyId);
+  if (spec.releaseStock && supply) {
+    releaseStock(supply, order.qty, order.allocationId, allocationRegistry);
+  }
+  if (spec.commitStock && supply) {
+    const commitRes = commitDelivery(supply, order.qty, order.allocationId, allocationRegistry);
+    if (!commitRes.ok) return commitRes;
+  }
+
+  order.status = spec.next;
+  const vehicle = vehicles.find((v) => v.id === order.vehicleId);
+
+  if (spec.next === ORDER_STATUS.IN_TRANSIT) {
+    order.vehicleProgress = 0.05;
+    if (vehicle) vehicle.status = 'En Route';
+  } else if (spec.next === ORDER_STATUS.DELIVERED) {
+    order.vehicleProgress = 1;
+    if (vehicle) vehicle.status = 'Delivered';
+  } else if (spec.releaseStock && vehicle) {
+    vehicle.status = 'Idle';
+  }
+
+  order.history.push(`${new Date().toLocaleTimeString()} — ${spec.next} (by ${role})`);
+  return { ok: true, order };
+}
+
+// --- src\services\mapService.js ---
+
+/**
+ * Leaflet + OpenStreetMap tactical map service for RLS WORKERS.
+ * Layer colours strictly match tokens.css palette.
+ */
+class TacticalMapService {
+  constructor() {
+    this.map = null;
+    this.layers = {};
+    this.vehicleMarkers = new Map();
+    this.tileErrorShown = false;
+  }
+
+  getL() {
+    return typeof window !== 'undefined' ? window.L : null;
+  }
+
+  init(containerId, onMapClick, center = { lat: 12.995, lng: 80.220 }, zoom = 12) {
+    const L = this.getL();
+    if (!L) return false;
+    const el = document.getElementById(containerId);
+    if (!el) return false;
+
+    if (this.map) {
+      if (this.map.getContainer() === el) return true;
+      const prevCenter = this.map.getCenter();
+      const prevZoom = this.map.getZoom();
+      this.map.remove();
+      this.map = null;
+      this.layers = {};
+      if (prevCenter) {
+        center = { lat: prevCenter.lat, lng: prevCenter.lng };
+        zoom = prevZoom || zoom;
+      }
+    }
+
+    this.map = L.map(containerId, { zoomControl: true }).setView([center.lat, center.lng], zoom);
+    const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    });
+    tileLayer.on('tileerror', () => {
+      if (!this.tileErrorShown) {
+        this.tileErrorShown = true;
+        const warn = document.getElementById('map-offline-fallback');
+        if (warn) warn.style.display = 'block';
+      }
+    });
+    tileLayer.addTo(this.map);
+
+    ['centres', 'depots', 'requests', 'volunteers', 'hazards', 'routes', 'vehicles'].forEach((name) => {
+      this.layers[name] = L.layerGroup().addTo(this.map);
+    });
+
+    if (onMapClick) {
+      this.map.on('click', (e) => onMapClick(e.latlng));
+    }
+    return true;
+  }
+
+  invalidate() {
+    if (this.map) {
+      setTimeout(() => this.map.invalidateSize(), 120);
+    }
+  }
+
+  focus(lat, lng, zoom = 14) {
+    if (this.map) {
+      this.map.setView([lat, lng], zoom);
+    }
+  }
+
+  withinRadius(state, lat, lng) {
+    if (state.mapRadiusFilterKm === 'ALL') return true;
+    const maxKm = Number(state.mapRadiusFilterKm);
+    if (!Number.isFinite(maxKm)) return true;
+    const anchor = state.mapCenter || { lat: 12.995, lng: 80.220 };
+    return haversineKm(anchor.lat, anchor.lng, lat, lng) <= maxKm;
+  }
+
+  interpolateWaypoints(waypoints, progress) {
+    if (!waypoints || !waypoints.length) return [13.0, 80.22];
+    if (waypoints.length === 1 || progress <= 0) return [waypoints[0].lat, waypoints[0].lng];
+    if (progress >= 1) {
+      const last = waypoints[waypoints.length - 1];
+      return [last.lat, last.lng];
+    }
+    const segs = waypoints.length - 1;
+    const scaled = progress * segs;
+    const idx = Math.min(segs - 1, Math.floor(scaled));
+    const t = scaled - idx;
+    const a = waypoints[idx];
+    const b = waypoints[idx + 1];
+    return [a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t];
+  }
+
+  renderAll(state) {
+    const L = this.getL();
+    if (!L || !this.map) return;
+
+    Object.keys(this.layers).forEach((k) => {
+      const grp = this.layers[k];
+      grp.clearLayers();
+      const catAllow = state.mapCategoryFilter === 'ALL' || state.mapCategoryFilter === k;
+      if (state.visibleLayers[k] && catAllow) {
+        if (!this.map.hasLayer(grp)) this.map.addLayer(grp);
+      } else {
+        if (this.map.hasLayer(grp)) this.map.removeLayer(grp);
+      }
+    });
+
+    if (state.visibleLayers.centres) {
+      state.reliefCentres
+        .filter((c) => this.withinRadius(state, c.lat, c.lng))
+        .forEach((c) => {
+          const capText = c.verified ? `${c.occupancy} / ${c.capacity}` : 'Hidden until verified';
+          L.circleMarker([c.lat, c.lng], {
+            radius: 8, color: '#FFFDF8', weight: 2, fillColor: '#B5472B', fillOpacity: 0.95
+          })
+            .bindPopup(`<strong>${escapeHtml(c.name)}</strong><br/>Status: ${escapeHtml(c.status)} (${c.verified ? 'Verified' : 'Unverified'})<br/>Capacity: ${escapeHtml(capText)}`)
+            .addTo(this.layers.centres);
+        });
+    }
+
+    if (state.visibleLayers.depots) {
+      const seen = new Set();
+      state.supplies.forEach((s) => {
+        if (seen.has(s.supplierId) || !this.withinRadius(state, s.lat, s.lng)) return;
+        seen.add(s.supplierId);
+        const totalAvail = state.supplies
+          .filter((x) => x.supplierId === s.supplierId)
+          .reduce((acc, x) => acc + getAvailableStock(x), 0);
+        L.circleMarker([s.lat, s.lng], {
+          radius: 9, color: '#FFFDF8', weight: 2, fillColor: '#2E5E4E', fillOpacity: 0.95
+        })
+          .bindPopup(`<strong>${escapeHtml(s.supplierName)}</strong><br/>Total Available Units: ${totalAvail}`)
+          .addTo(this.layers.depots);
+      });
+    }
+
+    if (state.visibleLayers.requests) {
+      state.requests
+        .filter((r) => this.withinRadius(state, r.lat, r.lng))
+        .forEach((r) => {
+          L.circle([r.lat, r.lng], {
+            radius: (r.approxRadiusKm || 0.7) * 1000,
+            color: '#1C2226', weight: 1.5, dashArray: '5,5', fillColor: '#E3A72F', fillOpacity: 0.25
+          })
+            .bindPopup(`<strong>${escapeHtml(r.area)}</strong> (${escapeHtml(r.id)})<br/>Landmark: ${escapeHtml(r.landmark)}<br/>Needs: ${r.qty} x ${escapeHtml(r.itemName)}<br/><em>Approximate public zone only</em>`)
+            .addTo(this.layers.requests);
+        });
+    }
+
+    if (state.visibleLayers.volunteers) {
+      (state.volunteers || [])
+        .filter((v) => this.withinRadius(state, v.lat, v.lng))
+        .forEach((v) => {
+          L.circle([v.lat, v.lng], {
+            radius: (v.serviceRadiusKm || 2) * 1000,
+            color: '#5B6770', weight: 1.5, dashArray: '3,5', fillColor: '#5B6770', fillOpacity: 0.12
+          })
+            .bindPopup(`<strong>${escapeHtml(v.codename)}</strong><br/>Service Area: ${escapeHtml(v.serviceArea)}<br/>Support: ${escapeHtml(v.supportCategory)} (${escapeHtml(v.availability)})`)
+            .addTo(this.layers.volunteers);
+        });
+    }
+
+    if (state.visibleLayers.hazards) {
+      state.hazards
+        .filter((h) => this.withinRadius(state, h.lat, h.lng))
+        .forEach((h) => {
+          L.circle([h.lat, h.lng], {
+            radius: h.radiusKm * 1000,
+            color: '#8E1B1B', weight: 2.5, fillColor: '#8E1B1B', fillOpacity: 0.24
+          })
+            .bindPopup(`<strong>Hazard: ${escapeHtml(h.name)}</strong><br/>Category: ${escapeHtml(h.category)}<br/>Radius: ${h.radiusKm} km`)
+            .addTo(this.layers.hazards);
+        });
+    }
+
+    if (state.visibleLayers.routes) {
+      const top = state.lastOrchestration?.topRecommendation;
+      if (top?.route?.waypoints?.length) {
+        L.polyline(top.route.waypoints.map((w) => [w.lat, w.lng]), {
+          color: '#2F5F7A', weight: 4.5, opacity: 0.92
+        })
+          .bindPopup(`<strong>Recommended Prototype Route</strong><br/>${escapeHtml(top.supplierName)} → ${escapeHtml(state.lastOrchestration.request.area)}<br/>${top.route.distanceKm} km (~${top.route.etaMin} min)<br/><em>Prototype – verify with local authorities</em>`)
+          .addTo(this.layers.routes);
+      }
+      state.deliveryOrders.forEach((o) => {
+        if (o.waypoints?.length && o.status !== 'DELIVERED' && o.status !== 'VOLUNTEER DECLINES' && o.status !== 'COORDINATOR REJECTED') {
+          L.polyline(o.waypoints.map((w) => [w.lat, w.lng]), {
+            color: '#2F5F7A', weight: 3, dashArray: '6,4', opacity: 0.85
+          })
+            .bindPopup(`<strong>Order ${escapeHtml(o.id)}</strong> (${escapeHtml(o.status)})<br/><em>Prototype – verify with local authorities</em>`)
+            .addTo(this.layers.routes);
+        }
+      });
+    }
+
+    this.vehicleMarkers.clear();
+    if (state.visibleLayers.vehicles) {
+      state.deliveryOrders.forEach((o) => {
+        if (o.status === 'IN TRANSIT' || o.status === 'VOLUNTEER ACCEPTS') {
+          const pos = this.interpolateWaypoints(o.waypoints, o.vehicleProgress || 0);
+          const marker = L.circleMarker(pos, {
+            radius: 8, color: '#1C2226', weight: 2.5, fillColor: '#E3A72F', fillOpacity: 1
+          })
+            .bindPopup(`<strong>Vehicle (DEMO): ${escapeHtml(o.vehicleId)}</strong> (${escapeHtml(o.id)})<br/>Status: ${escapeHtml(o.status)}<br/>Progress: ${Math.round((o.vehicleProgress || 0) * 100)}%`)
+            .addTo(this.layers.vehicles);
+          this.vehicleMarkers.set(o.id, marker);
+        }
+      });
+    }
+  }
+
+  updateVehiclePosition(order) {
+    const marker = this.vehicleMarkers.get(order.id);
+    if (marker && order.waypoints) {
+      marker.setLatLng(this.interpolateWaypoints(order.waypoints, order.vehicleProgress || 0));
+    }
+  }
+}
+
+// --- src\agents\weatherAgent.js ---
+
+/**
+ * AGENT 1: Weather Monitor Agent
+ * Evaluates current rainfall, wind, and precipitation forecast using Open-Meteo or DEMO fallback.
+ * Risk classification is a rule-based logistics indicator, not an official emergency warning.
+ */
+const WeatherMonitorAgent = {
+  name: 'Weather Monitor Agent',
+  classifyRisk: classifyWeatherRisk,
+
+  async run(zone, options = {}) {
+    const weather = await fetchWeatherForZone(zone, {
+      forceDemo: Boolean(options.forceDemoWeather),
+      lastSuccessAt: options.lastSuccessAt || null
+    });
+    return {
+      agent: this.name,
+      weather,
+      summary: `Risk ${weather.riskLevel} (Rain ${weather.rainfallMm} mm, Wind ${weather.windKmh} km/h, Source: ${weather.source}).`
+    };
+  }
+};
+
+// --- src\agents\supplyAgent.js ---
+
+/**
+ * AGENT 2: Supply Finder Agent
+ * Matches relief requests against supplier inventory, identifies shortages,
+ * computes remaining stock, and provides atomic reservation/release/commit helpers.
+ */
+const SupplyFinderAgent = {
+  name: 'Supply Finder Agent',
+  getAvailableStock,
+  reserveStock,
+  releaseStock,
+  commitDelivery,
+
+  run(request, supplies) {
+    const matchingSupplies = supplies.filter(
+      (s) => s.itemKey === request.itemKey || (!request.itemKey && s.category === request.category)
+    );
+
+    let totalRegionalAvailable = 0;
+    const evaluations = matchingSupplies.map((supply) => {
+      const availableStock = getAvailableStock(supply);
+      totalRegionalAvailable += availableStock;
+      const allocatableQty = Math.min(availableStock, request.qty);
+      const remainingAfterAllocation = Math.max(0, availableStock - allocatableQty);
+      const sufficiencyRatio = request.qty > 0 ? allocatableQty / request.qty : 1;
+      const shortageAtSupplier = Math.max(0, request.qty - availableStock);
+
+      return {
+        supplyId: supply.id,
+        supplierId: supply.supplierId,
+        supplierName: supply.supplierName,
+        supplierArea: supply.supplierArea,
+        lat: supply.lat,
+        lng: supply.lng,
+        itemKey: supply.itemKey,
+        itemName: supply.itemName,
+        availableStock,
+        requestedQty: request.qty,
+        allocatableQty,
+        remainingAfterAllocation,
+        sufficiencyRatio,
+        shortageAtSupplier
+      };
+    });
+
+    const regionalShortage = Math.max(0, request.qty - totalRegionalAvailable);
+    const hasRegionalShortage = totalRegionalAvailable < request.qty;
+
+    return {
+      agent: this.name,
+      evaluations,
+      totalRegionalAvailable,
+      regionalShortage,
+      hasRegionalShortage,
+      summary: hasRegionalShortage
+        ? `Regional shortage detected: requested ${request.qty}, regional available ${totalRegionalAvailable} (short by ${regionalShortage}).`
+        : `Sufficient regional stock: ${totalRegionalAvailable} units available across ${evaluations.length} supplier(s).`
+    };
+  }
+};
+
+// --- src\agents\locationAgent.js ---
+
+/**
+ * AGENT 3: Location Finder Agent
+ * Computes Haversine distances and filters nearby suppliers & relief centres by radius (5/10/25 km).
+ */
+const LocationFinderAgent = {
+  name: 'Location Finder Agent',
+
+  findNearby(origin, candidates, radiusKm = 10) {
+    return candidates
+      .map((item) => ({
+        ...item,
+        distanceKm: Number(haversineKm(origin.lat, origin.lng, item.lat, item.lng).toFixed(2))
+      }))
+      .filter((item) => item.distanceKm <= radiusKm)
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+  },
+
+  run(request, supplierCandidates, reliefCentres, radiusKm = 10) {
+    const nearbySuppliers = this.findNearby(request, supplierCandidates, radiusKm);
+    const nearbyCentres = this.findNearby(request, reliefCentres, radiusKm);
+
+    return {
+      agent: this.name,
+      radiusKm,
+      nearbySuppliers,
+      nearbyCentres,
+      summary: `Found ${nearbySuppliers.length} matching supplier(s) and ${nearbyCentres.length} relief centre(s) within ${radiusKm} km.`
+    };
+  }
+};
+
+// --- src\agents\hazardRouteAgent.js ---
+
+/**
+ * AGENT 4: Hazard & Route Safety Agent
+ * Evaluates circular hazard intersections and generates geometric clearance detours.
+ * IMPORTANT: Without an external routing API, this outputs a geometric prototype corridor,
+ * not a verified road-network route. Always verify with local authorities.
+ */
+const DEFAULT_CLEARANCE_BUFFER_KM = 0.55;
+
+const HazardRouteSafetyAgent = {
+  name: 'Hazard & Route Safety Agent',
+
+  segmentIntersectsCircle(A, B, C, radiusKm, bufferKm = 0.05) {
+    const abx = B.x - A.x;
+    const aby = B.y - A.y;
+    const abLenSq = abx * abx + aby * aby;
+    if (abLenSq < 1e-9) {
+      const dist = Math.hypot(C.x - A.x, C.y - A.y);
+      return { intersects: dist < radiusKm + bufferKm, closest: A, dist };
+    }
+    const t = Math.max(0, Math.min(1, ((C.x - A.x) * abx + (C.y - A.y) * aby) / abLenSq));
+    const closest = { x: A.x + t * abx, y: A.y + t * aby };
+    const dist = Math.hypot(C.x - closest.x, C.y - closest.y);
+    return { intersects: dist < radiusKm + bufferKm, closest, dist, t };
+  },
+
+  /**
+   * Optional road routing hook when VITE_ROUTING_API_URL is configured;
+   * otherwise builds geometric detour waypoints around circular hazard zones.
+   */
+  computePrototypeRoute(origin, dest, hazards = [], options = {}) {
+    const clearanceBufferKm = options.clearanceBufferKm ?? DEFAULT_CLEARANCE_BUFFER_KM;
+    const weatherRisk = options.weatherRisk ?? 'LOW';
+    const refLat = (origin.lat + dest.lat) / 2;
+    const refLng = (origin.lng + dest.lng) / 2;
+
+    const waypoints = [
+      { lat: origin.lat, lng: origin.lng },
+      { lat: dest.lat, lng: dest.lng }
+    ];
+    const avoidedHazards = [];
+
+    for (let pass = 0; pass < 4; pass++) {
+      let modified = false;
+      for (let i = 0; i < waypoints.length - 1; i++) {
+        const A = toLocalKm(waypoints[i], refLat, refLng);
+        const B = toLocalKm(waypoints[i + 1], refLat, refLng);
+
+        for (const haz of hazards) {
+          const C = toLocalKm(haz, refLat, refLng);
+          const hit = this.segmentIntersectsCircle(A, B, C, haz.radiusKm, 0.05);
+          if (hit.intersects) {
+            const dx = B.x - A.x;
+            const dy = B.y - A.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const ux = dx / len;
+            const uy = dy / len;
+            const px = -uy;
+            const py = ux;
+
+            const side = ((hit.closest.x - C.x) * px + (hit.closest.y - C.y) * py) >= 0 ? 1 : -1;
+            const clearance = haz.radiusKm + clearanceBufferKm;
+            const shoulder = haz.radiusKm * 0.72;
+
+            const wBefore = toLatLng({
+              x: C.x - ux * shoulder + side * px * clearance,
+              y: C.y - uy * shoulder + side * py * clearance
+            }, refLat, refLng);
+            const wApex = toLatLng({
+              x: C.x + side * px * (clearance + 0.15),
+              y: C.y + side * py * (clearance + 0.15)
+            }, refLat, refLng);
+            const wAfter = toLatLng({
+              x: C.x + ux * shoulder + side * px * clearance,
+              y: C.y + uy * shoulder + side * py * clearance
+            }, refLat, refLng);
+
+            waypoints.splice(i + 1, 0, wBefore, wApex, wAfter);
+            if (!avoidedHazards.includes(haz.name)) {
+              avoidedHazards.push(haz.name);
+            }
+            modified = true;
+            break;
+          }
+        }
+        if (modified) break;
+      }
+      if (!modified) break;
+    }
+
+    let distanceKm = 0;
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      distanceKm += haversineKm(waypoints[i].lat, waypoints[i].lng, waypoints[i + 1].lat, waypoints[i + 1].lng);
+    }
+    distanceKm = Number(distanceKm.toFixed(2));
+    const speedKmh = weatherRisk === 'HIGH' ? 22 : weatherRisk === 'MODERATE' ? 28 : 35;
+    const etaMin = Math.max(3, Math.round((distanceKm / speedKmh) * 60));
+
+    return {
+      waypoints,
+      avoidedHazards,
+      distanceKm,
+      etaMin,
+      clearanceBufferKm,
+      routeTypeLabel: 'Geometric Prototype Route (not a road-network engine)',
+      disclaimer: 'Prototype – verify with local authorities'
+    };
+  },
+
+  run(request, nearbySuppliers, hazards, weatherRisk) {
+    const routesBySupplyId = new Map();
+    const allAvoided = new Set();
+
+    nearbySuppliers.forEach((sup) => {
+      const route = this.computePrototypeRoute(sup, request, hazards, { weatherRisk });
+      route.avoidedHazards.forEach((h) => allAvoided.add(h));
+      routesBySupplyId.set(sup.supplyId, route);
+    });
+
+    return {
+      agent: this.name,
+      routesBySupplyId,
+      avoidedHazardNames: Array.from(allAvoided),
+      summary: allAvoided.size
+        ? `Generated geometric detour waypoints avoiding: ${Array.from(allAvoided).join(', ')}.`
+        : `Checked ${hazards.length} hazard zone(s); direct corridors clear in prototype.`
+    };
+  }
+};
+
+// --- src\agents\coordinationAgent.js ---
+
+/**
+ * Configurable rule-based scoring weights for Chief (Coordination Agent).
+ */
+const SCORING_CONFIG = {
+  supplySufficiencyMax: 45,
+  distanceMax: 25,
+  distancePenaltyPerKm: 1.1,
+  clearRouteBonus: 15,
+  detourRouteBonus: 10,
+  etaMax: 10,
+  etaPenaltyPerMin: 0.25,
+  urgencyBonus: { High: 15, Medium: 8, Low: 0 },
+  highWeatherPenalty: -5
+};
+
+/**
+ * AGENT 5: Chief (Coordination Agent)
+ * Executes Nimbus, Ledger, Locator, Compass, and Chief sequentially,
+ * scores and ranks candidate recommendations, returns a plain-language explanation,
+ * and requires explicit human approval before dispatch.
+ */
+async function runOrchestration(request, context = {}) {
+  const {
+    supplies = [],
+    reliefCentres = [],
+    hazards = [],
+    radiusKm = 10,
+    forceDemoWeather = false,
+    lastWeatherSuccessAt = null,
+    onStageUpdate = null
+  } = context;
+
+  const log = [];
+  const pushLog = (agent, message, status = 'DONE') => {
+    const entry = {
+      timestamp: new Date().toLocaleTimeString([], { hour12: false }),
+      agent,
+      message,
+      status
+    };
+    log.push(entry);
+    if (onStageUpdate) onStageUpdate({ entry, log: [...log] });
+  };
+
+  // 1. Nimbus — Weather Monitor Agent
+  pushLog('Nimbus (Weather)', 'Checking rainfall, wind, and precipitation risk.', 'RUNNING');
+  const weatherRes = await WeatherMonitorAgent.run(request, {
+    forceDemoWeather,
+    lastSuccessAt: lastWeatherSuccessAt
+  });
+  pushLog('Nimbus (Weather)', weatherRes.summary, weatherRes.weather.riskLevel === 'HIGH' ? 'WARN' : 'DONE');
+
+  // 2. Ledger — Supply Finder Agent
+  pushLog('Ledger (Supply)', `Checking inventory for ${request.qty} × ${request.itemName || request.itemKey}.`, 'RUNNING');
+  const supplyRes = SupplyFinderAgent.run(request, supplies);
+  pushLog('Ledger (Supply)', supplyRes.summary, supplyRes.hasRegionalShortage ? 'WARN' : 'DONE');
+
+  // 3. Locator — Location Finder Agent
+  pushLog('Locator (Location)', `Computing Haversine distances within ${radiusKm} km radius.`, 'RUNNING');
+  let locationRes = LocationFinderAgent.run(request, supplyRes.evaluations, reliefCentres, radiusKm);
+  if (!locationRes.nearbySuppliers.length && supplyRes.evaluations.length) {
+    locationRes = LocationFinderAgent.run(request, supplyRes.evaluations, reliefCentres, 50);
+    locationRes.expandedFallback = true;
+    pushLog(
+      'Locator (Location)',
+      `No matching suppliers inside ${radiusKm} km; expanded fallback to 50 km (${locationRes.nearbySuppliers.length} found).`,
+      'WARN'
+    );
+  } else {
+    pushLog('Locator (Location)', locationRes.summary, 'DONE');
+  }
+
+  // 4. Compass — Hazard & Route Safety Agent
+  pushLog('Compass (Routes)', `Evaluating ${hazards.length} hazard zone(s) for corridor intersections.`, 'RUNNING');
+  const hazardRes = HazardRouteSafetyAgent.run(request, locationRes.nearbySuppliers, hazards, weatherRes.weather.riskLevel);
+  pushLog('Compass (Routes)', hazardRes.summary, hazardRes.avoidedHazardNames.length ? 'WARN' : 'DONE');
+
+  // 5. Chief — Coordination Agent Scoring & Ranking
+  pushLog('Chief (Coordination)', 'Scoring candidates by stock sufficiency, distance, safety, ETA, and urgency.', 'RUNNING');
+  const urgencyPts = SCORING_CONFIG.urgencyBonus[request.priority] ?? 0;
+  const weatherPts = weatherRes.weather.riskLevel === 'HIGH' ? SCORING_CONFIG.highWeatherPenalty : 0;
+
+  const rankedRecommendations = locationRes.nearbySuppliers
+    .map((sup) => {
+      const route = hazardRes.routesBySupplyId.get(sup.supplyId);
+      const supplyScore = sup.sufficiencyRatio * SCORING_CONFIG.supplySufficiencyMax;
+      const distScore = Math.max(0, SCORING_CONFIG.distanceMax - route.distanceKm * SCORING_CONFIG.distancePenaltyPerKm);
+      const safetyScore = route.avoidedHazards.length === 0 ? SCORING_CONFIG.clearRouteBonus : SCORING_CONFIG.detourRouteBonus;
+      const etaScore = Math.max(0, SCORING_CONFIG.etaMax - route.etaMin * SCORING_CONFIG.etaPenaltyPerMin);
+      const rawScore = supplyScore + distScore + safetyScore + etaScore + urgencyPts + weatherPts;
+      const score = Number(Math.max(0, Math.min(100, rawScore)).toFixed(1));
+
+      const reasonParts = [
+        `${Math.round(sup.sufficiencyRatio * 100)}% stock sufficiency (${sup.allocatableQty}/${request.qty})`,
+        `${route.distanceKm} km route (~${route.etaMin} min)`,
+        route.avoidedHazards.length ? `detours around ${route.avoidedHazards.join(', ')}` : 'no hazard intersection'
+      ];
+
+      return {
+        ...sup,
+        route,
+        score,
+        scoreBreakdown: {
+          supplyScore: Number(supplyScore.toFixed(1)),
+          distScore: Number(distScore.toFixed(1)),
+          safetyScore,
+          etaScore: Number(etaScore.toFixed(1)),
+          urgencyPts,
+          weatherPts
+        },
+        reason: `Ranked using ${reasonParts.join(', ')} with ${request.priority} priority.`
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const topRecommendation = rankedRecommendations[0] || null;
+  const explanation = topRecommendation
+    ? `Chief recommends ${topRecommendation.supplierName} (score ${topRecommendation.score}/100): ${topRecommendation.reason} Weather risk is ${weatherRes.weather.riskLevel}. Human confirmation is required before dispatch.`
+    : 'No matching suppliers were found with available stock. Consider restocking or expanding the search radius.';
+
+  pushLog(
+    'Chief (Coordination)',
+    topRecommendation
+      ? `Top recommendation: ${topRecommendation.supplierName} (Score ${topRecommendation.score}/100). Coordinator approval required.`
+      : 'No candidate suppliers available.',
+    topRecommendation ? 'DONE' : 'WARN'
+  );
+
+  return {
+    request,
+    radiusKm,
+    weatherAssessment: weatherRes.weather,
+    supplyAssessment: supplyRes,
+    locationAssessment: locationRes,
+    routeAssessment: hazardRes,
+    rankedRecommendations,
+    topRecommendation,
+    explanation,
+    humanApprovalRequired: true,
+    autoDispatch: false,
+    log
+  };
+}
+
+// --- src\utils\testRunner.js ---
+
+/**
+ * Shared automated test suite executed live in browser (Account & Tests tab) and mirrored in tests/agents.test.js.
+ */
+async function executeAllAutomatedTests() {
+  const results = [];
+  const check = (name, expected, actual, pass) => results.push({ name, expected, actual, pass: Boolean(pass) });
+
+  // 1. Haversine distance
+  const distKm = haversineKm(13.0067, 80.2206, 12.9815, 80.2180);
+  check(
+    '1. Haversine distance calculation',
+    'Between 2.5 km and 3.2 km',
+    `${distKm.toFixed(2)} km`,
+    distKm > 2.5 && distKm < 3.2
+  );
+
+  // 2. Supply matching
+  const matchRes = SupplyFinderAgent.run(
+    { itemKey: 'clothes_kits', category: 'Clothes', qty: 25 },
+    [{ id: 'S-C1', supplierId: 'D1', supplierName: 'Depot 1', supplierArea: 'Guindy', lat: 13, lng: 80.2, itemKey: 'clothes_kits', itemName: 'Clothes', totalStock: 40, reservedStock: 5 }]
+  );
+  check(
+    '2. Supply matching & remaining stock',
+    'allocatableQty=25, remaining=10',
+    `alloc=${matchRes.evaluations[0]?.allocatableQty}, rem=${matchRes.evaluations[0]?.remainingAfterAllocation}`,
+    matchRes.evaluations[0]?.allocatableQty === 25 && matchRes.evaluations[0]?.remainingAfterAllocation === 10
+  );
+
+  // 3. Zero-negative-stock protection
+  const registry = new Set();
+  const supA = { id: 'S-T1', totalStock: 20, reservedStock: 0 };
+  const overRes = reserveStock(supA, 25, 'ALLOC-OVER', registry);
+  const availAfter = getAvailableStock(supA);
+  check(
+    '3. Zero-negative-stock protection',
+    'Over-reservation rejected, available stays >= 0',
+    `ok=${overRes.ok}, avail=${availAfter}`,
+    overRes.ok === false && availAfter === 20
+  );
+
+  // 4. Duplicate allocation prevention
+  const r1 = reserveStock(supA, 10, 'ALLOC-DUP-1', registry);
+  const r2 = reserveStock(supA, 5, 'ALLOC-DUP-1', registry);
+  check(
+    '4. Duplicate allocation prevention',
+    'First succeeds, duplicate allocationId blocked',
+    `first=${r1.ok}, dup=${r2.ok}`,
+    r1.ok === true && r2.ok === false && getAvailableStock(supA) === 10
+  );
+
+  // 5. Supply shortage detection
+  const shortageRes = SupplyFinderAgent.run(
+    { itemKey: 'water_packs', category: 'Water', qty: 40 },
+    [{ id: 'S-T2', supplierId: 'D1', supplierName: 'D1', supplierArea: 'A', lat: 13, lng: 80, itemKey: 'water_packs', itemName: 'Water', totalStock: 12, reservedStock: 2 }]
+  );
+  check(
+    '5. Supply shortage detection',
+    'hasRegionalShortage=true, regionalShortage=30',
+    `shortage=${shortageRes.hasRegionalShortage}, units=${shortageRes.regionalShortage}`,
+    shortageRes.hasRegionalShortage === true && shortageRes.regionalShortage === 30
+  );
+
+  // 6. Hazard intersection detection
+  const refLat = 13.00, refLng = 80.23;
+  const A = toLocalKm({ lat: 13.00, lng: 80.20 }, refLat, refLng);
+  const B = toLocalKm({ lat: 13.00, lng: 80.26 }, refLat, refLng);
+  const C = toLocalKm({ lat: 13.00, lng: 80.23 }, refLat, refLng);
+  const hit = HazardRouteSafetyAgent.segmentIntersectsCircle(A, B, C, 0.8);
+  check(
+    '6. Hazard intersection detection',
+    'intersects=true for corridor crossing hazard centre',
+    `intersects=${hit.intersects}, dist=${hit.dist.toFixed(2)} km`,
+    hit.intersects === true
+  );
+
+  // 7. Hazard avoidance detour generation
+  const haz = [{ id: 'H-T', name: 'Flood Corridor', lat: 13.00, lng: 80.23, radiusKm: 0.8 }];
+  const route = HazardRouteSafetyAgent.computePrototypeRoute({ lat: 13.00, lng: 80.20 }, { lat: 13.00, lng: 80.26 }, haz);
+  let allClear = true;
+  for (let i = 0; i < route.waypoints.length - 1; i++) {
+    const pA = toLocalKm(route.waypoints[i], refLat, refLng);
+    const pB = toLocalKm(route.waypoints[i + 1], refLat, refLng);
+    const segHit = HazardRouteSafetyAgent.segmentIntersectsCircle(pA, pB, C, 0.8, 0);
+    if (segHit.intersects) allClear = false;
+  }
+  check(
+    '7. Hazard avoidance detour generation',
+    'Detour waypoints clear hazard circle & name avoided',
+    `waypoints=${route.waypoints.length}, clear=${allClear}, avoided=${route.avoidedHazards.join(',')}`,
+    route.waypoints.length > 2 && allClear && route.avoidedHazards.includes('Flood Corridor')
+  );
+
+  // 8. Priority ranking
+  const rankSupplies = [
+    { id: 'S-LOW', supplierId: 'D-LOW', supplierName: 'Sparse Hub', supplierArea: 'A', lat: 13.001, lng: 80.203, itemKey: 'water_packs', itemName: 'Water', totalStock: 5, reservedStock: 0 },
+    { id: 'S-HIGH', supplierId: 'D-HIGH', supplierName: 'Full Hub', supplierArea: 'B', lat: 13.007, lng: 80.210, itemKey: 'water_packs', itemName: 'Water', totalStock: 100, reservedStock: 0 }
+  ];
+  const reqTest = { id: 'R-T', itemKey: 'water_packs', itemName: 'Water', category: 'Water', qty: 50, priority: 'High', area: 'Test Area', lat: 13.000, lng: 80.200 };
+  const orch = await runOrchestration(reqTest, { supplies: rankSupplies, reliefCentres: [], hazards: [], radiusKm: 15, forceDemoWeather: true });
+  check(
+    '8. Priority ranking',
+    'Well-stocked Full Hub outranks Sparse Hub',
+    `top=${orch.topRecommendation?.supplierName} (${orch.topRecommendation?.score})`,
+    orch.topRecommendation?.supplierId === 'D-HIGH' && orch.rankedRecommendations[0].score > orch.rankedRecommendations[1].score
+  );
+
+  // 9. Role-based action permissions & sanitization
+  const pubConfirm = hasPermission('Public', 'confirmOrder');
+  const coordConfirm = hasPermission('Coordinator', 'confirmOrder');
+  const volAccept = hasPermission('Volunteer', 'acceptDeclineOrder');
+  const supStock = hasPermission('Supplier', 'manageSupplies');
+  const cleanStr = sanitizeText('<Guindy>');
+  check(
+    '9. RBAC permissions & sanitization',
+    'Public blocked, roles allowed, brackets stripped',
+    `pub=${pubConfirm}, coord=${coordConfirm}, clean=${cleanStr}`,
+    pubConfirm === false && coordConfirm === true && volAccept === true && supStock === true && cleanStr === 'Guindy'
+  );
+
+  // 10. Valid delivery state transitions & vehicle status
+  const testReg = new Set(['ALLOC-ORD-T']);
+  const testSup = [{ id: 'S-ORD', totalStock: 50, reservedStock: 10 }];
+  const testVehicles = [{ id: 'VAN-T', status: 'Idle' }];
+  const testOrder = { id: 'ORD-T', allocationId: 'ALLOC-ORD-T', supplyId: 'S-ORD', vehicleId: 'VAN-T', qty: 10, status: ORDER_STATUS.PROPOSED, history: [] };
+  const invalidSkip = transitionDeliveryOrder(testOrder, 'startTransit', 'Volunteer', testSup, testReg, testVehicles);
+  const tConfirm = transitionDeliveryOrder(testOrder, 'confirm', 'Coordinator', testSup, testReg, testVehicles);
+  const tAccept = transitionDeliveryOrder(testOrder, 'accept', 'Volunteer', testSup, testReg, testVehicles);
+  const tTransit = transitionDeliveryOrder(testOrder, 'startTransit', 'Volunteer', testSup, testReg, testVehicles);
+  const tDeliver = transitionDeliveryOrder(testOrder, 'markDelivered', 'Volunteer', testSup, testReg, testVehicles);
+  check(
+    '10. Valid delivery state transitions',
+    'Skip blocked; transitions reach DELIVERED & commit stock',
+    `skipOk=${invalidSkip.ok}, final=${testOrder.status}, vehicle=${testVehicles[0].status}`,
+    invalidSkip.ok === false && tConfirm.ok && tAccept.ok && tTransit.ok && tDeliver.ok && testOrder.status === ORDER_STATUS.DELIVERED && testVehicles[0].status === 'Delivered' && testSup[0].totalStock === 40
+  );
+
+  // 11. Full runOrchestration() output
+  check(
+    '11. Full runOrchestration() output',
+    'Includes explanation, weather, supply, location, route, humanApprovalRequired=true, autoDispatch=false',
+    `log=${orch.log.length}, humanApproval=${orch.humanApprovalRequired}, autoDispatch=${orch.autoDispatch}`,
+    Boolean(orch.explanation && orch.weatherAssessment && orch.supplyAssessment && orch.locationAssessment && orch.routeAssessment && orch.humanApprovalRequired === true && orch.autoDispatch === false && orch.log.length >= 5)
+  );
+
+  return results;
+}
+
+// --- src\store\appStore.js ---
+
+function initState() {
+  const base = createDemoDataset();
+  const saved = loadDemoSnapshot();
+  const merged = saved ? { ...base, ...saved } : base;
+
+  // Rebuild allocation registry from active orders so duplicate allocations remain blocked after reload
+  const allocationRegistry = new Set();
+  (merged.deliveryOrders || []).forEach((o) => {
+    if (
+      o.allocationId &&
+      o.status !== 'DELIVERED' &&
+      o.status !== 'VOLUNTEER DECLINES' &&
+      o.status !== 'COORDINATOR REJECTED'
+    ) {
+      allocationRegistry.add(o.allocationId);
+    }
+  });
+
+  return {
+    ...merged,
+    lang: merged.lang || 'en',
+    role: merged.role || 'Coordinator',
+    authUser: null,
+    activeTab: 'console',
+    selectedRequestId: merged.requests?.[0]?.id || 'REQ-101',
+    selectedRadiusKm: 10,
+    demoWeatherMode: false,
+    weatherLoading: false,
+    orchestrationLoading: false,
+    placeHazardMode: false,
+    gpsOptIn: false,
+    firebaseStatus: { mode: 'DEMO', configured: false, message: 'Operating in DEMO mode.' },
+    weather: {
+      area: merged.requests?.[0]?.area || 'Velachery Approx. Zone (DEMO)',
+      lat: merged.requests?.[0]?.lat || 12.9815,
+      lng: merged.requests?.[0]?.lng || 80.2180,
+      temperatureC: 27.4,
+      rainfallMm: 14.2,
+      windKmh: 28.5,
+      precipProb: 72,
+      forecastSummary: 'DEMO DATA: Simulated coastal shower baseline.',
+      riskLevel: 'MODERATE',
+      source: 'DEMO Fallback (Baseline)',
+      fetchedAt: new Date().toLocaleTimeString(),
+      lastSuccessAt: null,
+      isDemo: true,
+      error: null
+    },
+    visibleLayers: {
+      centres: true,
+      depots: true,
+      requests: true,
+      volunteers: true,
+      hazards: true,
+      routes: true,
+      vehicles: true
+    },
+    mapCategoryFilter: 'ALL',
+    mapRadiusFilterKm: 'ALL',
+    mapCenter: { lat: 12.995, lng: 80.220, label: 'Chennai Operations Baseline' },
+    agentSnapshots: {
+      weather: { status: 'WAITING', input: 'Selected request coordinates', output: 'Awaiting orchestration' },
+      supply: { status: 'WAITING', input: 'Supplier inventory ledger', output: 'Awaiting orchestration' },
+      location: { status: 'WAITING', input: '10 km search radius', output: 'Awaiting orchestration' },
+      hazard: { status: 'WAITING', input: 'Active hazard circles', output: 'Awaiting orchestration' },
+      coordinator: { status: 'WAITING', input: 'Ranked rules engine', output: 'Awaiting orchestration' }
+    },
+    lastOrchestration: null,
+    executionLog: [],
+    allocationRegistry,
+    notifications: ['RLS WORKERS initialized in local DEMO mode.']
+  };
+}
+
+const appState = initState();
+const listeners = new Set();
+
+function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function notify(persist = true) {
+  if (persist) {
+    saveDemoSnapshot({
+      reliefCentres: appState.reliefCentres,
+      supplies: appState.supplies,
+      requests: appState.requests,
+      volunteers: appState.volunteers,
+      hazards: appState.hazards,
+      vehicles: appState.vehicles,
+      deliveryOrders: appState.deliveryOrders,
+      communityReports: appState.communityReports,
+      checklist: appState.checklist,
+      lang: appState.lang,
+      role: appState.role
+    });
+  }
+  listeners.forEach((fn) => fn(appState));
+}
+
+function resetDemoState() {
+  clearDemoSnapshot();
+  const fresh = initState();
+  Object.assign(appState, fresh);
+  notify(false);
+}
+
+// --- src\components\statusStrip.js ---
+
+/**
+ * Top operational status strip showing DEMO DATA label, weather risk level,
+ * and plain specific counts for coordinator/volunteer attention.
+ */
+function renderStatusStrip(container, state) {
+  if (!container) return;
+  const dict = I18N[state.lang];
+  const risk = state.weather?.riskLevel || 'MODERATE';
+  const riskClass = risk === 'HIGH' ? 'strip-pill-high' : risk === 'MODERATE' ? 'strip-pill-mod' : 'strip-pill-low';
+
+  const waitingConfirm = state.deliveryOrders.filter((o) => o.status === ORDER_STATUS.PROPOSED).length;
+  const waitingVol = state.deliveryOrders.filter((o) => o.status === ORDER_STATUS.CONFIRMED).length;
+  const summaryText = state.lang === 'ta'
+    ? `${state.requests.length} கோரிக்கைகள் • ${waitingConfirm} ஒருங்கிணைப்பாளர் ஒப்புதலுக்குக் காத்திருக்கின்றன`
+    : `${state.requests.length} active requests • ${waitingConfirm} waiting for coordinator approval • ${waitingVol} waiting for volunteer acceptance`;
+
+  container.innerHTML = `
+    <div class="strip-group">
+      <span class="strip-pill strip-pill-demo">${escapeHtml(dict.demoDataLabel)}</span>
+      <span class="strip-pill ${riskClass}">
+        ${icon('cloudRain', 13)}
+        ${escapeHtml(dict.weatherRiskLabel)}: ${escapeHtml(risk)}
+      </span>
+      <span>${escapeHtml(summaryText)}</span>
+    </div>
+    <div class="strip-group">
+      <span>${escapeHtml(dict.prototypeShort)}</span>
+    </div>
+  `;
+}
+
+// --- src\components\header.js ---
+
+/**
+ * Top application bar with flat two-colour RLS WORKERS hexagon logo,
+ * role switcher, bilingual EN/Tamil toggle, and notification feed trigger.
+ */
+function renderHeader(container, state, handlers) {
+  const dict = I18N[state.lang];
+  const systemStatus = state.weather.isDemo ? dict.systemDemo : dict.systemLive;
+
+  container.innerHTML = `
+    <div class="header-inner">
+      <div class="brand-group">
+        <svg class="brand-logo" viewBox="0 0 64 64" role="img" aria-label="RLS WORKERS hexagon logo">
+          <polygon points="32,4 58,18 58,46 32,60 6,46 6,18" fill="#FFFDF8" stroke="#B5472B" stroke-width="4" stroke-linejoin="round" />
+          <text x="32" y="38" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="#1C2226" letter-spacing="1">RLS</text>
+          <polyline points="18,50 34,44 50,49" fill="none" stroke="#E3A72F" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div>
+          <h1 class="brand-title">RLS WORKERS</h1>
+          <p class="brand-subtitle">${escapeHtml(dict.subtitle)}</p>
+          <p class="brand-tagline">${escapeHtml(dict.tagline)}</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <span class="status-chip" title="${escapeHtml(state.firebaseStatus.message)}">
+          <span class="status-dot ${state.firebaseStatus.mode === 'DEMO' ? 'demo' : ''}"></span>
+          ${escapeHtml(systemStatus)}
+        </span>
+
+        <label for="header-role-select" class="sr-only">${escapeHtml(dict.activeRoleLabel)}</label>
+        <select id="header-role-select" class="header-select" aria-label="${escapeHtml(dict.activeRoleLabel)}">
+          ${ROLES.map((r) => `<option value="${r}" ${state.role === r ? 'selected' : ''}>${escapeHtml(dict.rolePrefix)}: ${r}</option>`).join('')}
+        </select>
+
+        <button id="header-lang-btn" type="button" class="header-btn" aria-label="Switch language between English and Tamil">
+          ${icon('globe', 15)}
+          <span>${state.lang === 'en' ? 'EN / தமிழ்' : 'தமிழ் / EN'}</span>
+        </button>
+
+        <button id="header-notif-btn" type="button" class="header-btn" title="View latest notification">
+          ${icon('bell', 15)}
+          <span class="notif-badge">${state.notifications.length}</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  container.querySelector('#header-role-select').addEventListener('change', (e) => handlers.onRoleChange(e.target.value));
+  container.querySelector('#header-lang-btn').addEventListener('click', handlers.onLangToggle);
+  container.querySelector('#header-notif-btn').addEventListener('click', handlers.onNotifClick);
+}
+
+// --- src\components\sidebar.js ---
+
+/**
+ * Slim desktop left sidebar / mobile bottom tab bar with keyboard arrow support.
+ */
+function renderSidebar(container, state, onTabChange) {
+  const dict = I18N[state.lang];
+  const pendingOrders = state.deliveryOrders.filter(
+    (o) =>
+      o.status !== ORDER_STATUS.DELIVERED &&
+      o.status !== ORDER_STATUS.REJECTED &&
+      o.status !== ORDER_STATUS.DECLINED
+  ).length;
+
+  const tabs = [
+    { id: 'console', iconName: 'swarm', label: dict.navConsole },
+    { id: 'map', iconName: 'map', label: dict.navMap },
+    { id: 'orders', iconName: 'truck', label: dict.navOrders, badge: pendingOrders },
+    { id: 'supplies', iconName: 'box', label: dict.navSupplies },
+    { id: 'rbac', iconName: 'shield', label: dict.navRbac }
+  ];
+
+  container.innerHTML = `
+    <div class="sidebar-section-label">${escapeHtml(dict.navGroupLabel)}</div>
+    <div role="tablist" aria-label="Dashboard sections" style="display:contents;">
+      ${tabs.map((t) => `
+        <button
+          id="nav-${t.id}"
+          type="button"
+          class="nav-item"
+          role="tab"
+          aria-selected="${state.activeTab === t.id}"
+          aria-controls="tab-${t.id}"
+          data-tab="${t.id}"
+        >
+          <span class="nav-item-label">${icon(t.iconName, 16)} <span>${escapeHtml(t.label)}</span></span>
+          ${t.badge !== undefined ? `<span class="nav-pill">${t.badge}</span>` : ''}
+        </button>
+      `).join('')}
+    </div>
+    <div class="sidebar-footer">
+      <strong>Mode:</strong> ${escapeHtml(state.firebaseStatus.mode)}<br/>
+      <strong>Role:</strong> ${escapeHtml(state.role)}<br/>
+      <span>${escapeHtml(dict.verifyAuthorities)}</span>
+    </div>
+  `;
+
+  const buttons = Array.from(container.querySelectorAll('.nav-item'));
+  buttons.forEach((btn, idx) => {
+    btn.addEventListener('click', () => onTabChange(btn.dataset.tab));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const next = buttons[(idx + 1) % buttons.length];
+        next.focus();
+        onTabChange(next.dataset.tab);
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const prev = buttons[(idx - 1 + buttons.length) % buttons.length];
+        prev.focus();
+        onTabChange(prev.dataset.tab);
+      }
+    });
+  });
+}
+
+// --- src\components\footer.js ---
+
+/**
+ * Application footer with official emergency guidance and prototype notice.
+ */
+function renderFooter(container, state) {
+  if (!container) return;
+  const dict = I18N[state.lang];
+  container.innerHTML = `
+    <div>
+      <strong>RLS WORKERS</strong> — ${escapeHtml(dict.subtitle)} · ${escapeHtml(dict.tagline)}
+    </div>
+    <div>
+      ${escapeHtml(dict.emergencyDisclaimer)}
+    </div>
+  `;
+}
+
+// --- src\pages\swarmConsolePage.js ---
+
+function renderSwarmConsolePage(container, state, handlers) {
+  const dict = I18N[state.lang];
+  const totalAvailable = state.supplies.reduce((acc, s) => acc + getAvailableStock(s), 0);
+  const regionalShortages = state.requests.filter((r) => {
+    const matchingAvail = state.supplies
+      .filter((s) => s.itemKey === r.itemKey)
+      .reduce((acc, s) => acc + getAvailableStock(s), 0);
+    return matchingAvail < r.qty;
+  }).length;
+  const idleVehicles = state.vehicles.filter((v) => v.status === 'Idle').length;
+  const activeDeliveries = state.deliveryOrders.filter((o) => o.status === 'IN TRANSIT').length;
+  const selectedReq = state.requests.find((r) => r.id === state.selectedRequestId) || state.requests[0];
+  const canRun = hasPermission(state.role, 'runOrchestration');
+  const canPropose = hasPermission(state.role, 'proposeOrder');
+  const res = state.lastOrchestration;
+
+  const agentCards = [
+    { key: 'weather', title: 'Nimbus', role: 'Weather Monitor Agent' },
+    { key: 'supply', title: 'Ledger', role: 'Supply Finder Agent' },
+    { key: 'location', title: 'Locator', role: 'Location Finder Agent' },
+    { key: 'hazard', title: 'Compass', role: 'Hazard & Route Safety' },
+    { key: 'coordinator', title: 'Chief', role: 'Coordination Agent' }
+  ];
+
+  container.innerHTML = `
+    <!-- Hero Overview Strip -->
+    <section class="hero-panel" aria-label="Operations overview">
+      <div>
+        <h2 class="hero-title">${escapeHtml(dict.heroTitle)}</h2>
+        <p class="hero-copy">${escapeHtml(dict.heroCopy)}</p>
+      </div>
+      <span class="badge badge-turmeric">${escapeHtml(dict.prototypeBanner)}</span>
+    </section>
+
+    <!-- Top Summary KPI Cards -->
+    <div class="kpi-grid" aria-label="Operational summary metrics">
+      <div class="kpi-card"><div class="kpi-label">Active Requests</div><div class="kpi-value">${state.requests.length}</div><div class="kpi-meta">DEMO DATA</div></div>
+      <div class="kpi-card"><div class="kpi-label">Available Supply Units</div><div class="kpi-value">${totalAvailable}</div><div class="kpi-meta">Unreserved Stock</div></div>
+      <div class="kpi-card"><div class="kpi-label">Regional Shortages</div><div class="kpi-value">${regionalShortages}</div><div class="kpi-meta">${regionalShortages ? 'Shortage flagged' : 'Covered'}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Relief Centres</div><div class="kpi-value">${state.reliefCentres.length}</div><div class="kpi-meta">${state.reliefCentres.filter((c) => c.verified).length} Verified</div></div>
+      <div class="kpi-card"><div class="kpi-label">Idle Vehicles</div><div class="kpi-value">${idleVehicles} / ${state.vehicles.length}</div><div class="kpi-meta">Simulated Fleet</div></div>
+      <div class="kpi-card"><div class="kpi-label">En Route Deliveries</div><div class="kpi-value">${activeDeliveries}</div><div class="kpi-meta">Human Confirmed</div></div>
+    </div>
+
+    <!-- Request Selector, Radius Filter & Orchestration Trigger -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Swarm Console — Orchestration Controls</h3>
+          <p class="card-subtitle">Rule-based prototype, not a trained AI model. Modules are ready for future AI integration.</p>
+        </div>
+        <span class="badge badge-river">${escapeHtml(dict.verifyAuthorities)}</span>
+      </div>
+
+      <div class="toolbar" style="margin-bottom:12px;">
+        <div style="flex:1; min-width:260px;">
+          <label for="console-req-select" style="display:block; font-size:0.8rem; font-weight:700; margin-bottom:4px;">Request Selector</label>
+          <select id="console-req-select" class="select">
+            ${state.requests.map((r) => `
+              <option value="${escapeHtml(r.id)}" ${r.id === state.selectedRequestId ? 'selected' : ''}>
+                [${escapeHtml(r.priority)}] ${escapeHtml(r.area)} — ${r.qty} x ${escapeHtml(r.itemName)}
+              </option>
+            `).join('')}
+          </select>
+        </div>
+
+        <div>
+          <span style="display:block; font-size:0.8rem; font-weight:700; margin-bottom:4px;">Distance Radius Filter</span>
+          <div class="pill-group" role="group" aria-label="Search radius filter">
+            ${[5, 10, 25].map((km) => `
+              <button type="button" class="pill-btn console-radius-btn ${state.selectedRadiusKm === km ? 'active' : ''}" data-radius="${km}">${km} km</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div style="align-self:flex-end;">
+          <button id="console-run-btn" type="button" class="btn btn-primary" ${canRun && !state.orchestrationLoading ? '' : 'disabled'} title="${canRun ? 'Run Chief orchestration' : 'Coordinator or Admin role required'}">
+            ${icon('play', 15)}
+            <span>${state.orchestrationLoading ? 'Running Swarm...' : escapeHtml(dict.runSwarm)}</span>
+          </button>
+        </div>
+      </div>
+
+      ${selectedReq ? `
+        <div class="notice-box">
+          <strong>Selected Request:</strong> ${escapeHtml(selectedReq.id)} ·
+          <strong>Item:</strong> ${selectedReq.qty} x ${escapeHtml(selectedReq.itemName)} ·
+          <strong>Priority:</strong> ${escapeHtml(selectedReq.priority)} ·
+          <strong>Approx. Destination:</strong> ${escapeHtml(selectedReq.area)} (${escapeHtml(selectedReq.landmark)})
+        </div>
+      ` : '<div class="warn-box">No active relief requests. Submit a request in Supplies &amp; Centres.</div>'}
+    </div>
+
+    <!-- Top Recommendation & Candidate Comparison -->
+    <div class="grid-2" style="margin-bottom:16px;">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Chief Recommendation</h3>
+          <span class="badge badge-river">Human Approval Required</span>
+        </div>
+        ${res && res.topRecommendation ? (() => {
+          const top = res.topRecommendation;
+          return `
+            <div class="rec-highlight">
+              <div class="toolbar" style="justify-content:space-between; margin-bottom:8px;">
+                <strong style="font-size:1.02rem;">${escapeHtml(top.supplierName)}</strong>
+                <span class="badge badge-palm">Score: ${top.score} / 100</span>
+              </div>
+              <div class="grid-2" style="gap:8px; margin-bottom:10px; font-size:0.86rem;">
+                <div><strong>Available Stock:</strong> ${top.availableStock}</div>
+                <div><strong>Requested Qty:</strong> ${top.requestedQty}</div>
+                <div><strong>Remaining After Match:</strong> ${top.remainingAfterAllocation}</div>
+                <div><strong>Destination:</strong> ${escapeHtml(res.request.area)}</div>
+                <div><strong>Route Distance:</strong> ${top.route.distanceKm} km</div>
+                <div><strong>Estimated ETA:</strong> ~${top.route.etaMin} min</div>
+              </div>
+              <div class="toolbar" style="margin-bottom:8px;">
+                ${top.route.avoidedHazards.length
+                  ? `<span class="badge badge-turmeric">Avoided: ${escapeHtml(top.route.avoidedHazards.join(', '))}</span>`
+                  : `<span class="badge badge-palm">Corridor clear in prototype</span>`}
+                <span class="badge badge-neutral">${escapeHtml(top.route.disclaimer)}</span>
+              </div>
+              <p style="margin:0 0 10px; font-size:0.86rem;"><strong>Explanation:</strong> ${escapeHtml(res.explanation || top.reason)}</p>
+              <div class="toolbar">
+                <button id="console-propose-btn" type="button" class="btn btn-accent" ${canPropose && top.allocatableQty > 0 ? '' : 'disabled'}>
+                  ${icon('check', 15)}
+                  <span>Create Proposed Match (${top.allocatableQty} units)</span>
+                </button>
+                <span class="card-subtitle">No auto-dispatch. Coordinator confirmation required next.</span>
+              </div>
+            </div>
+          `;
+        })() : `<p class="card-subtitle">Click "${escapeHtml(dict.runSwarm)}" to rank suppliers and calculate hazard-avoidance detours.</p>`}
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Ranked Supplier Options</h3>
+          <span class="badge badge-neutral">${res ? res.rankedRecommendations.length : 0} candidates</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Supplier</th>
+                <th>Stock</th>
+                <th>Dist / ETA</th>
+                <th>Safety</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${res && res.rankedRecommendations.length ? res.rankedRecommendations.map((c, idx) => `
+                <tr>
+                  <td><strong>#${idx + 1} ${escapeHtml(c.supplierName)}</strong><br/><span class="card-subtitle">${escapeHtml(c.supplierArea)}</span></td>
+                  <td>${c.allocatableQty}/${c.requestedQty}<br/><span class="card-subtitle">Rem: ${c.remainingAfterAllocation}</span></td>
+                  <td>${c.route.distanceKm} km<br/><span class="card-subtitle">~${c.route.etaMin} min</span></td>
+                  <td>${c.route.avoidedHazards.length ? `<span class="badge badge-turmeric">Avoided ${c.route.avoidedHazards.length}</span>` : '<span class="badge badge-palm">Clear</span>'}</td>
+                  <td><strong>${c.score}</strong></td>
+                </tr>
+              `).join('') : '<tr><td colspan="5" class="card-subtitle">No orchestration results yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5 Modular Agent Cards -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Swarm Agents (5 Modular Rules Engines)</h3>
+          <p class="card-subtitle">Rule-based prototype, not a trained AI model. Modules are ready for future AI integration.</p>
+        </div>
+        <span class="badge badge-neutral">Sequential Pipeline</span>
+      </div>
+      <div class="grid-5">
+        ${agentCards.map((c) => {
+          const snap = state.agentSnapshots[c.key];
+          const cls = snap.status === 'WARN' ? 'warn' : snap.status === 'RUNNING' ? 'running' : '';
+          const badge = snap.status === 'WARN' ? 'badge-alert' : snap.status === 'DONE' ? 'badge-palm' : 'badge-river';
+          return `
+            <article class="agent-card ${cls}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <div>
+                  <strong style="font-size:0.9rem;">${escapeHtml(c.title)}</strong>
+                  <div class="card-subtitle">${escapeHtml(c.role)}</div>
+                </div>
+                <span class="badge ${badge}">${escapeHtml(snap.status)}</span>
+              </div>
+              <div class="agent-kv"><strong>Input:</strong> ${escapeHtml(snap.input)}</div>
+              <div class="agent-kv"><strong>Output:</strong> ${escapeHtml(snap.output)}</div>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <!-- Timestamped Agent Reasoning Log -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Swarm Reasoning &amp; Execution Log</h3>
+        <button id="console-clear-log-btn" type="button" class="btn btn-secondary btn-sm">Clear Log</button>
+      </div>
+      <div class="log-box" aria-live="polite">
+        ${state.executionLog.length ? state.executionLog.map((e) => `
+          <div class="log-entry">
+            <span class="log-time">${escapeHtml(e.timestamp)}</span>
+            <span class="log-agent">${escapeHtml(e.agent)}:</span>
+            <span>${escapeHtml(e.message)}</span>
+          </div>
+        `).join('') : '<div class="log-entry">No execution events logged yet.</div>'}
+      </div>
+    </div>
+  `;
+
+  container.querySelector('#console-req-select').addEventListener('change', (e) => handlers.onSelectRequest(e.target.value));
+  container.querySelectorAll('.console-radius-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onSelectRadius(Number(btn.dataset.radius)));
+  });
+  container.querySelector('#console-run-btn').addEventListener('click', handlers.onRunOrchestration);
+  const proposeBtn = container.querySelector('#console-propose-btn');
+  if (proposeBtn) proposeBtn.addEventListener('click', handlers.onProposeTopOrder);
+  container.querySelector('#console-clear-log-btn').addEventListener('click', handlers.onClearLog);
+}
+
+// --- src\pages\tacticalMapPage.js ---
+
+function renderTacticalMapPage(container, state, mapService, handlers) {
+  const canHazard = hasPermission(state.role, 'placeHazard');
+  const directoryRows = buildDirectoryRows(state, mapService);
+
+  container.innerHTML = `
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">${icon('map', 16)} Tactical Map &amp; Accessible Location Directory</h2>
+          <p class="card-subtitle">Approximate public zones only. Planned corridors require local authority verification.</p>
+        </div>
+        <span class="badge badge-river">Prototype – verify with local authorities</span>
+      </div>
+
+      <div class="toolbar" style="margin-bottom:10px;">
+        <div style="display:flex; gap:6px; flex:1; min-width:220px;">
+          <label for="map-search-input" class="sr-only">Search area or landmark</label>
+          <input id="map-search-input" class="input" type="text" placeholder="Search area (Velachery, Adyar, Guindy, Tambaram)..." />
+          <button id="map-search-btn" type="button" class="btn btn-primary">${icon('search', 14)} Search</button>
+        </div>
+        <div>
+          <label for="map-cat-filter" class="sr-only">Category filter</label>
+          <select id="map-cat-filter" class="select" style="width:auto;">
+            <option value="ALL" ${state.mapCategoryFilter === 'ALL' ? 'selected' : ''}>All Layers</option>
+            <option value="centres" ${state.mapCategoryFilter === 'centres' ? 'selected' : ''}>Relief Centres</option>
+            <option value="depots" ${state.mapCategoryFilter === 'depots' ? 'selected' : ''}>Supply Points</option>
+            <option value="requests" ${state.mapCategoryFilter === 'requests' ? 'selected' : ''}>Request Areas</option>
+            <option value="volunteers" ${state.mapCategoryFilter === 'volunteers' ? 'selected' : ''}>Volunteer Service Areas</option>
+            <option value="hazards" ${state.mapCategoryFilter === 'hazards' ? 'selected' : ''}>Hazard Zones</option>
+            <option value="routes" ${state.mapCategoryFilter === 'routes' ? 'selected' : ''}>Planned Routes</option>
+            <option value="vehicles" ${state.mapCategoryFilter === 'vehicles' ? 'selected' : ''}>Simulated Vehicles</option>
+          </select>
+        </div>
+        <div>
+          <label for="map-radius-filter" class="sr-only">Distance filter</label>
+          <select id="map-radius-filter" class="select" style="width:auto;">
+            <option value="ALL" ${state.mapRadiusFilterKm === 'ALL' ? 'selected' : ''}>Any Distance</option>
+            <option value="5" ${String(state.mapRadiusFilterKm) === '5' ? 'selected' : ''}>Within 5 km</option>
+            <option value="10" ${String(state.mapRadiusFilterKm) === '10' ? 'selected' : ''}>Within 10 km</option>
+            <option value="25" ${String(state.mapRadiusFilterKm) === '25' ? 'selected' : ''}>Within 25 km</option>
+          </select>
+        </div>
+        <button id="map-geolocate-btn" type="button" class="btn btn-secondary">${icon('pin', 14)} Use My Location</button>
+        <button id="map-place-hazard-btn" type="button" class="btn btn-danger" aria-pressed="${state.placeHazardMode}" ${canHazard ? '' : 'disabled title="Coordinator or Admin role required"'}>
+          ${icon('alert', 14)} ${state.placeHazardMode ? 'Cancel Map Click' : 'Mark Hazard on Map'}
+        </button>
+      </div>
+
+      <!-- Manual Area / Coordinate Anchor -->
+      <form id="map-manual-area-form" class="toolbar card-sub" style="margin-bottom:10px;">
+        <span style="font-size:0.82rem; font-weight:700;">Manual Area Entry:</span>
+        <div>
+          <label for="map-manual-label" class="sr-only">Area Name</label>
+          <input id="map-manual-label" class="input" style="width:160px;" type="text" placeholder="Area name (optional)" value="${escapeHtml(state.mapCenter.label)}" />
+        </div>
+        <div>
+          <label for="map-manual-lat" class="sr-only">Manual Latitude</label>
+          <input id="map-manual-lat" class="input" style="width:120px;" type="number" step="0.0001" value="${state.mapCenter.lat}" required />
+        </div>
+        <div>
+          <label for="map-manual-lng" class="sr-only">Manual Longitude</label>
+          <input id="map-manual-lng" class="input" style="width:120px;" type="number" step="0.0001" value="${state.mapCenter.lng}" required />
+        </div>
+        <button type="submit" class="btn btn-secondary btn-sm">Set Map Center</button>
+      </form>
+
+      <div id="map-privacy-notice" class="notice-box" style="margin-bottom:10px;">
+        ${state.placeHazardMode
+          ? 'Hazard placement active: click anywhere on the map to add a circular hazard zone.'
+          : 'Privacy guard: request and volunteer markers show approximate public zones only (no phone numbers, emails, or home addresses).'}
+      </div>
+
+      <fieldset style="border:1px solid var(--line); border-radius:var(--radius-sm); padding:8px 12px; margin-bottom:12px;">
+        <legend style="font-size:0.78rem; font-weight:800; padding:0 6px;">Map Layer Toggles</legend>
+        <div class="toolbar">
+          ${[
+            ['centres', 'Relief Centres'],
+            ['depots', 'Supply Points'],
+            ['requests', 'Request Areas'],
+            ['volunteers', 'Volunteer Areas'],
+            ['hazards', 'Hazard Zones'],
+            ['routes', 'Planned Routes'],
+            ['vehicles', 'Simulated Vehicles']
+          ].map(([key, label]) => `
+            <label><input type="checkbox" class="map-layer-chk" data-layer="${key}" ${state.visibleLayers[key] ? 'checked' : ''} /> ${label}</label>
+          `).join('')}
+        </div>
+      </fieldset>
+
+      <div class="grid-map-split">
+        <div>
+          <div id="tactical-map" role="region" aria-label="Leaflet OpenStreetMap logistics map"></div>
+          <div id="map-offline-fallback" class="warn-box" style="display:none; margin-top:8px;">
+            OpenStreetMap tiles unavailable offline; coordinates and Accessible Location Directory remain active.
+          </div>
+          <div class="map-legend">
+            <span class="legend-item"><span class="dot" style="background:#B5472B;"></span> Relief Centres</span>
+            <span class="legend-item"><span class="dot" style="background:#2E5E4E;"></span> Supply Points</span>
+            <span class="legend-item"><span class="dot" style="background:#E3A72F;"></span> Request Areas &amp; Vehicles</span>
+            <span class="legend-item"><span class="dot" style="background:#5B6770;"></span> Volunteer Areas</span>
+            <span class="legend-item"><span class="dot" style="background:#8E1B1B;"></span> Hazard Zones</span>
+            <span class="legend-item"><span class="dot" style="background:#2F5F7A;"></span> Planned Routes</span>
+          </div>
+        </div>
+
+        <div class="card-sub">
+          <div class="card-header" style="margin-bottom:8px; padding-bottom:6px;">
+            <h3 class="card-title">Accessible Location Directory</h3>
+            <span class="badge badge-neutral">${directoryRows.length} entries</span>
+          </div>
+          <div class="table-wrap" style="max-height:430px; overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Layer</th>
+                  <th>Name</th>
+                  <th>Details</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${directoryRows.length ? directoryRows.map((r) => `
+                  <tr>
+                    <td><span class="badge badge-neutral">${escapeHtml(r.layer)}</span></td>
+                    <td><strong>${escapeHtml(r.name)}</strong></td>
+                    <td>${escapeHtml(r.details)}</td>
+                    <td><button type="button" class="btn btn-secondary btn-sm dir-focus-btn" data-lat="${r.lat}" data-lng="${r.lng}">Focus</button></td>
+                  </tr>
+                `).join('') : '<tr><td colspan="4" class="card-subtitle">No entries match the selected layer and distance filter.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add Hazard Form -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Create Circular Hazard Zone</h3>
+        <span class="badge badge-alert">Coordinator / Admin Only</span>
+      </div>
+      <form id="map-hazard-form">
+        <div class="grid-3">
+          <div class="form-row">
+            <label for="haz-form-name">Hazard Name</label>
+            <input id="haz-form-name" class="input" type="text" required maxlength="60" placeholder="e.g., Saidapet Causeway Flood" />
+          </div>
+          <div class="form-row">
+            <label for="haz-form-cat">Category</label>
+            <select id="haz-form-cat" class="select">
+              <option value="Flooded Road">Flooded Road</option>
+              <option value="Blocked Bridge">Blocked Bridge</option>
+              <option value="Downed Power Line">Downed Power Line</option>
+              <option value="Debris / Obstruction">Debris / Obstruction</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="haz-form-desc">Description</label>
+            <input id="haz-form-desc" class="input" type="text" maxlength="100" placeholder="Public corridor details" />
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="form-row">
+            <label for="haz-form-lat">Latitude</label>
+            <input id="haz-form-lat" class="input" type="number" step="0.0001" value="13.0213" required />
+          </div>
+          <div class="form-row">
+            <label for="haz-form-lng">Longitude</label>
+            <input id="haz-form-lng" class="input" type="number" step="0.0001" value="80.2231" required />
+          </div>
+          <div class="form-row">
+            <label for="haz-form-radius">Radius (km)</label>
+            <input id="haz-form-radius" class="input" type="number" step="0.1" min="0.2" max="15" value="0.8" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-danger" ${canHazard ? '' : 'disabled'}>Add Hazard Zone</button>
+      </form>
+    </div>
+  `;
+
+  mapService.init('tactical-map', handlers.onMapClick, state.mapCenter);
+  mapService.renderAll(state);
+  mapService.invalidate();
+
+  container.querySelector('#map-search-btn').addEventListener('click', () => {
+    const q = container.querySelector('#map-search-input').value;
+    handlers.onAreaSearch(q);
+  });
+  container.querySelector('#map-cat-filter').addEventListener('change', (e) => handlers.onFilterCategory(e.target.value));
+  container.querySelector('#map-radius-filter').addEventListener('change', (e) => handlers.onFilterRadius(e.target.value));
+  container.querySelector('#map-geolocate-btn').addEventListener('click', handlers.onGeolocate);
+  container.querySelector('#map-place-hazard-btn').addEventListener('click', handlers.onTogglePlaceHazard);
+  container.querySelector('#map-manual-area-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    handlers.onSetManualCenter({
+      label: container.querySelector('#map-manual-label').value,
+      lat: Number(container.querySelector('#map-manual-lat').value),
+      lng: Number(container.querySelector('#map-manual-lng').value)
+    });
+  });
+  container.querySelectorAll('.map-layer-chk').forEach((chk) => {
+    chk.addEventListener('change', () => handlers.onToggleLayer(chk.dataset.layer, chk.checked));
+  });
+  container.querySelectorAll('.dir-focus-btn').forEach((btn) => {
+    btn.addEventListener('click', () => mapService.focus(Number(btn.dataset.lat), Number(btn.dataset.lng)));
+  });
+  container.querySelector('#map-hazard-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    handlers.onSubmitHazardForm({
+      name: container.querySelector('#haz-form-name').value,
+      category: container.querySelector('#haz-form-cat').value,
+      description: container.querySelector('#haz-form-desc').value,
+      lat: Number(container.querySelector('#haz-form-lat').value),
+      lng: Number(container.querySelector('#haz-form-lng').value),
+      radiusKm: Number(container.querySelector('#haz-form-radius').value)
+    });
+  });
+}
+
+function buildDirectoryRows(state, mapService) {
+  const f = state.mapCategoryFilter;
+  const anchor = state.mapCenter || { lat: 12.995, lng: 80.220 };
+  const maxKm = state.mapRadiusFilterKm === 'ALL' ? Infinity : Number(state.mapRadiusFilterKm);
+  const rows = [];
+
+  const pushIfInside = (layer, name, details, lat, lng) => {
+    const dist = haversineKm(anchor.lat, anchor.lng, lat, lng);
+    if (dist <= maxKm) {
+      rows.push({ layer, name, details: `${details} (${dist.toFixed(1)} km)`, lat, lng });
+    }
+  };
+
+  if (f === 'ALL' || f === 'centres') {
+    state.reliefCentres.forEach((c) => {
+      const cap = c.verified ? `${c.occupancy}/${c.capacity}` : 'Unverified capacity';
+      pushIfInside('Relief Centre', c.name, `${c.area} · ${c.status} (${cap})`, c.lat, c.lng);
+    });
+  }
+  if (f === 'ALL' || f === 'depots') {
+    const seen = new Set();
+    state.supplies.forEach((s) => {
+      if (seen.has(s.supplierId)) return;
+      seen.add(s.supplierId);
+      const avail = state.supplies.filter((x) => x.supplierId === s.supplierId).reduce((a, x) => a + getAvailableStock(x), 0);
+      pushIfInside('Supply Point', s.supplierName, `${s.supplierArea} · Avail: ${avail}`, s.lat, s.lng);
+    });
+  }
+  if (f === 'ALL' || f === 'requests') {
+    state.requests.forEach((r) => {
+      pushIfInside('Request Area', r.area, `${r.qty} x ${r.itemName} (${r.priority})`, r.lat, r.lng);
+    });
+  }
+  if (f === 'ALL' || f === 'volunteers') {
+    (state.volunteers || []).forEach((v) => {
+      pushIfInside('Volunteer Area', v.codename, `${v.serviceArea} · ${v.supportCategory} (${v.availability})`, v.lat, v.lng);
+    });
+  }
+  if (f === 'ALL' || f === 'hazards') {
+    state.hazards.forEach((h) => {
+      pushIfInside('Hazard Zone', h.name, `${h.category}, r=${h.radiusKm} km`, h.lat, h.lng);
+    });
+  }
+  if (f === 'ALL' || f === 'routes') {
+    const top = state.lastOrchestration?.topRecommendation;
+    if (top?.route?.waypoints?.length) {
+      pushIfInside(
+        'Planned Route',
+        `${top.supplierName} → ${state.lastOrchestration.request.area}`,
+        `${top.route.distanceKm} km (~${top.route.etaMin}m) Prototype`,
+        top.route.waypoints[0].lat,
+        top.route.waypoints[0].lng
+      );
+    }
+  }
+  if (f === 'ALL' || f === 'vehicles') {
+    state.deliveryOrders
+      .filter((o) => o.status === 'IN TRANSIT' || o.status === 'VOLUNTEER ACCEPTS')
+      .forEach((o) => {
+        const pos = mapService.interpolateWaypoints(o.waypoints, o.vehicleProgress || 0);
+        pushIfInside('Vehicle (DEMO)', `${o.vehicleId} (${o.id})`, `${o.status} (${Math.round((o.vehicleProgress || 0) * 100)}%)`, pos[0], pos[1]);
+      });
+  }
+  return rows;
+}
+
+// --- src\pages\ordersFleetPage.js ---
+
+function renderOrdersFleetPage(container, state, mapService, handlers) {
+  const dict = I18N[state.lang];
+  const canOptIn = hasPermission(state.role, 'volunteerGpsOptIn');
+  const canEditVolunteer = hasPermission(state.role, 'updateVolunteerProfile');
+  const canVerifyVol = hasPermission(state.role, 'verifyCommunityReport');
+  const activeTransit = state.deliveryOrders.find((o) => o.status === ORDER_STATUS.IN_TRANSIT);
+
+  const steps = [
+    ORDER_STATUS.PROPOSED,
+    ORDER_STATUS.CONFIRMED,
+    ORDER_STATUS.ACCEPTED,
+    ORDER_STATUS.IN_TRANSIT,
+    ORDER_STATUS.DELIVERED
+  ];
+
+  let gpsText = 'Telemetry OFF';
+  let gpsBadge = 'badge-neutral';
+  if (state.gpsOptIn && activeTransit) {
+    const pos = mapService.interpolateWaypoints(activeTransit.waypoints, activeTransit.vehicleProgress || 0);
+    gpsText = `Sharing Approx. Zone (${pos[0].toFixed(2)}, ${pos[1].toFixed(2)}) for ${activeTransit.id}`;
+    gpsBadge = 'badge-palm';
+  } else if (state.gpsOptIn) {
+    gpsText = 'Armed — Shares only while an order is IN TRANSIT';
+    gpsBadge = 'badge-turmeric';
+  }
+
+  container.innerHTML = `
+    <!-- Delivery Orders Pipeline -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Delivery Orders &amp; Human-Confirmed Dispatch</h2>
+          <p class="card-subtitle">Every step requires human confirmation: Proposed Match → Coordinator CONFIRMS → Volunteer Accepts/Declines → In Transit → Delivered.</p>
+        </div>
+        <span class="badge badge-river">${escapeHtml(dict.verifyAuthorities)}</span>
+      </div>
+
+      <!-- Volunteer GPS Opt-In Privacy Panel -->
+      <div class="rec-highlight" style="margin-bottom:14px;">
+        <div class="toolbar" style="justify-content:space-between;">
+          <div>
+            <strong>${icon('pin', 15)} Volunteer Position Opt-In (Active Delivery Only)</strong>
+            <p class="card-subtitle" style="margin-top:4px;">
+              Shares approximate zone ONLY with explicit volunteer opt-in while an order is <strong>IN TRANSIT</strong>. Stops automatically on <strong>DELIVERED</strong> or decline. Never shows phone, email, or home address.
+            </p>
+          </div>
+          <div class="toolbar">
+            <button id="orders-gps-optin-btn" type="button" class="btn btn-primary" aria-pressed="${state.gpsOptIn}" ${canOptIn ? '' : 'disabled title="Volunteer or Admin role required"'}>
+              GPS Opt-In: ${state.gpsOptIn ? 'ON' : 'OFF'}
+            </button>
+            <span class="badge ${gpsBadge}" id="orders-gps-badge">${escapeHtml(gpsText)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        ${state.deliveryOrders.length ? state.deliveryOrders.map((o) => {
+          const curIdx = steps.indexOf(o.status);
+          const isTerminalFail = o.status === ORDER_STATUS.REJECTED || o.status === ORDER_STATUS.DECLINED;
+          const pipeline = steps.map((s, idx) => {
+            const cls = isTerminalFail ? '' : idx < curIdx ? 'done' : idx === curIdx ? 'current' : '';
+            return `<span class="pipe-step ${cls}">${escapeHtml(s)}</span>`;
+          }).join('<span aria-hidden="true">→</span>');
+
+          let actions = '';
+          if (o.status === ORDER_STATUS.PROPOSED) {
+            actions = `
+              <button type="button" class="btn btn-accent btn-sm order-act-btn" data-id="${o.id}" data-act="confirm" ${hasPermission(state.role, 'confirmOrder') ? '' : 'disabled'}>Coordinator CONFIRMS</button>
+              <button type="button" class="btn btn-danger btn-sm order-act-btn" data-id="${o.id}" data-act="reject" ${hasPermission(state.role, 'rejectOrder') ? '' : 'disabled'}>Coordinator REJECTS</button>
+            `;
+          } else if (o.status === ORDER_STATUS.CONFIRMED) {
+            actions = `
+              <button type="button" class="btn btn-accent btn-sm order-act-btn" data-id="${o.id}" data-act="accept" ${hasPermission(state.role, 'acceptDeclineOrder') ? '' : 'disabled'}>Volunteer ACCEPTS</button>
+              <button type="button" class="btn btn-danger btn-sm order-act-btn" data-id="${o.id}" data-act="decline" ${hasPermission(state.role, 'acceptDeclineOrder') ? '' : 'disabled'}>Volunteer DECLINES</button>
+            `;
+          } else if (o.status === ORDER_STATUS.ACCEPTED) {
+            actions = `<button type="button" class="btn btn-primary btn-sm order-act-btn" data-id="${o.id}" data-act="startTransit" ${hasPermission(state.role, 'updateDeliveryTransit') ? '' : 'disabled'}>Start Transit</button>`;
+          } else if (o.status === ORDER_STATUS.IN_TRANSIT) {
+            actions = `<button type="button" class="btn btn-accent btn-sm order-act-btn" data-id="${o.id}" data-act="markDelivered" ${hasPermission(state.role, 'updateDeliveryTransit') ? '' : 'disabled'}>Mark Delivered</button>`;
+          }
+
+          return `
+            <article class="card-sub">
+              <div class="card-header">
+                <div>
+                  <strong>${escapeHtml(o.id)} — ${escapeHtml(o.supplierName)} → ${escapeHtml(o.destinationArea)}</strong>
+                  <div class="card-subtitle">${o.qty} x ${escapeHtml(o.itemName)} · ${o.distanceKm} km (~${o.etaMin} min)</div>
+                </div>
+                <span class="badge ${o.status === ORDER_STATUS.DELIVERED ? 'badge-palm' : isTerminalFail ? 'badge-alert' : 'badge-turmeric'}">${escapeHtml(o.status)}</span>
+              </div>
+              <div class="step-pipeline">${pipeline}</div>
+              <div class="agent-kv" style="margin-bottom:8px;">
+                <strong>Vehicle (DEMO):</strong> ${escapeHtml(o.vehicleId)} (${Math.round((o.vehicleProgress || 0) * 100)}% progress)
+                ${o.avoidedHazards?.length ? ` · <strong>Avoided:</strong> ${escapeHtml(o.avoidedHazards.join(', '))}` : ''}
+              </div>
+              <div class="toolbar" style="margin-bottom:8px;">${actions || '<span class="card-subtitle">Order closed.</span>'}</div>
+              <div class="card-subtitle">${o.history.map(escapeHtml).join(' | ')}</div>
+            </article>
+          `;
+        }).join('') : `<p class="card-subtitle">${escapeHtml(dict.emptyOrders)}</p>`}
+      </div>
+    </div>
+
+    <!-- Simulated Fleet Tracker + Volunteer Connect -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">${icon('truck', 16)} Simulated Fleet Tracker (DEMO)</h3>
+            <p class="card-subtitle">Vehicle movement is simulated in DEMO mode along planned corridors.</p>
+          </div>
+          <span class="badge badge-turmeric">DEMO DATA</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Vehicle</th>
+                <th>Capacity</th>
+                <th>Status</th>
+                <th>Approx. Zone</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${state.vehicles.map((v) => {
+                const badge = v.status === 'Delivered' ? 'badge-palm' : v.status === 'En Route' ? 'badge-turmeric' : 'badge-neutral';
+                return `
+                  <tr>
+                    <td><strong>${escapeHtml(v.label)}</strong><br/><span class="card-subtitle">${escapeHtml(v.id)}</span></td>
+                    <td>${v.capacityUnits} units</td>
+                    <td><span class="badge ${badge}">${escapeHtml(v.status)}</span></td>
+                    <td>${v.lat.toFixed(3)}, ${v.lng.toFixed(3)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">${icon('users', 16)} Volunteer Connect</h3>
+            <p class="card-subtitle">Public service area and category only. No personal phone, email, or home address is published.</p>
+          </div>
+          <span class="badge badge-palm">Privacy Guarded</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:12px;">
+          ${state.volunteers.map((vol) => `
+            <div class="card-sub">
+              <div class="toolbar" style="justify-content:space-between; margin-bottom:4px;">
+                <strong>${escapeHtml(vol.codename)}</strong>
+                <div class="toolbar">
+                  <span class="badge ${vol.verified ? 'badge-palm' : 'badge-turmeric'}">${vol.verified ? 'Verified' : 'Pending Check'}</span>
+                  <span class="badge badge-neutral">${escapeHtml(vol.availability)}</span>
+                </div>
+              </div>
+              <div class="agent-kv">
+                <strong>Service Area:</strong> ${escapeHtml(vol.serviceArea)} (${vol.serviceRadiusKm} km) ·
+                <strong>Support:</strong> ${escapeHtml(vol.supportCategory)}
+              </div>
+              <div class="toolbar" style="margin-top:8px;">
+                <button type="button" class="btn btn-secondary btn-sm vol-toggle-avail-btn" data-id="${vol.id}" ${canEditVolunteer ? '' : 'disabled'}>
+                  Toggle Availability
+                </button>
+                ${canVerifyVol && !vol.verified ? `<button type="button" class="btn btn-accent btn-sm vol-verify-btn" data-id="${vol.id}">Verify Volunteer</button>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <form id="volunteer-profile-form" class="card-sub">
+          <strong style="display:block; margin-bottom:8px;">Register / Update Volunteer Profile (Public Fields Only)</strong>
+          <div class="grid-3">
+            <div class="form-row">
+              <label for="vol-codename">Display Codename</label>
+              <input id="vol-codename" class="input" type="text" required maxlength="50" placeholder="e.g., Volunteer Unit V-30" />
+            </div>
+            <div class="form-row">
+              <label for="vol-area">Approx. Service Area</label>
+              <input id="vol-area" class="input" type="text" required maxlength="50" placeholder="e.g., Velachery Sector" />
+            </div>
+            <div class="form-row">
+              <label for="vol-category">Support Category</label>
+              <select id="vol-category" class="select">
+                <option value="Transport & Delivery">Transport &amp; Delivery</option>
+                <option value="First Aid Support">First Aid Support</option>
+                <option value="Shelter Logistics">Shelter Logistics</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" ${canEditVolunteer ? '' : 'disabled title="Volunteer, Coordinator, or Admin role required"'}>Save Volunteer Profile</button>
+        </form>
+      </div>
+    </div>
+  `;
+
+  container.querySelector('#orders-gps-optin-btn').addEventListener('click', handlers.onToggleGpsOptIn);
+  container.querySelectorAll('.order-act-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onOrderAction(btn.dataset.id, btn.dataset.act));
+  });
+  container.querySelectorAll('.vol-toggle-avail-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onToggleVolunteerAvailability(btn.dataset.id));
+  });
+  container.querySelectorAll('.vol-verify-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onVerifyVolunteer(btn.dataset.id));
+  });
+  container.querySelector('#volunteer-profile-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    handlers.onAddVolunteer({
+      codename: container.querySelector('#vol-codename').value,
+      serviceArea: container.querySelector('#vol-area').value,
+      supportCategory: container.querySelector('#vol-category').value
+    });
+  });
+}
+
+// --- src\pages\suppliesWeatherPage.js ---
+
+const FIRESTORE_RULES_PREVIEW = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function hasRole(r) { return isSignedIn() && request.auth.token.role == r; }
+    function hasAnyRole(roles) { return isSignedIn() && request.auth.token.role in roles; }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || hasRole('Admin'));
+      allow create, update: if isSignedIn() && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
+      allow write: if hasRole('Admin');
+    }
+
+    match /supplies/{supplyId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Supplier', 'Coordinator', 'Admin'])
+        && request.resource.data.totalStock >= 0
+        && request.resource.data.reservedStock >= 0
+        && request.resource.data.reservedStock <= request.resource.data.totalStock;
+    }
+
+    match /reliefCentres/{centreId} {
+      allow read: if true;
+      allow write: if hasAnyRole(['Coordinator', 'Admin']);
+    }
+
+    match /hazards/{hazardId} {
+      allow read: if true;
+      allow write: if hasAnyRole(['Coordinator', 'Admin']) && request.resource.data.radiusKm <= 15;
+    }
+  }
+}`;
+
+const filterState = {
+  search: '',
+  category: 'ALL',
+  stockStatus: 'ALL'
+};
+
+function renderSuppliesWeatherPage(container, state, handlers) {
+  const dict = I18N[state.lang];
+  const canManageSupplies = hasPermission(state.role, 'manageSupplies');
+  const canManageCentres = hasPermission(state.role, 'manageCentres');
+  const canVerify = hasPermission(state.role, 'verifyCommunityReport');
+  const w = state.weather;
+
+  const filteredSupplies = state.supplies.filter((s) => {
+    const matchesSearch =
+      !filterState.search ||
+      s.itemName.toLowerCase().includes(filterState.search) ||
+      s.supplierName.toLowerCase().includes(filterState.search) ||
+      s.supplierArea.toLowerCase().includes(filterState.search);
+    const matchesCat = filterState.category === 'ALL' || s.category === filterState.category;
+    const status = getStockStatus(s);
+    const matchesStatus = filterState.stockStatus === 'ALL' || status === filterState.stockStatus;
+    return matchesSearch && matchesCat && matchesStatus;
+  });
+
+  const checkedCount = state.checklist.filter((c) => c.checked).length;
+
+  container.innerHTML = `
+    <!-- A. SMART RESOURCE INVENTORY -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">${icon('box', 16)} Smart Resource Inventory (DEMO DATA)</h2>
+          <p class="card-subtitle">Tracks Food, Water, Clothes, and First Aid with timestamps. Prevents negative stock and double allocation.</p>
+        </div>
+        <span class="badge badge-river">Supplier / Coordinator / Admin</span>
+      </div>
+
+      <div class="toolbar" style="margin-bottom:12px;">
+        <div style="flex:1; min-width:190px;">
+          <label for="sup-search" class="sr-only">Search supplies</label>
+          <input id="sup-search" class="input" type="text" value="${escapeHtml(filterState.search)}" placeholder="Search item, supplier, or area..." />
+        </div>
+        <div>
+          <label for="sup-cat-filter" class="sr-only">Filter category</label>
+          <select id="sup-cat-filter" class="select" style="width:auto;">
+            <option value="ALL" ${filterState.category === 'ALL' ? 'selected' : ''}>All Categories</option>
+            <option value="Water" ${filterState.category === 'Water' ? 'selected' : ''}>Water</option>
+            <option value="Food" ${filterState.category === 'Food' ? 'selected' : ''}>Food</option>
+            <option value="Clothes" ${filterState.category === 'Clothes' ? 'selected' : ''}>Clothes</option>
+            <option value="First Aid" ${filterState.category === 'First Aid' ? 'selected' : ''}>First Aid</option>
+          </select>
+        </div>
+        <div>
+          <label for="sup-status-filter" class="sr-only">Filter stock status</label>
+          <select id="sup-status-filter" class="select" style="width:auto;">
+            <option value="ALL" ${filterState.stockStatus === 'ALL' ? 'selected' : ''}>All Stock Statuses</option>
+            <option value="In Stock" ${filterState.stockStatus === 'In Stock' ? 'selected' : ''}>In Stock</option>
+            <option value="Low Stock" ${filterState.stockStatus === 'Low Stock' ? 'selected' : ''}>Low Stock</option>
+            <option value="Out of Stock" ${filterState.stockStatus === 'Out of Stock' ? 'selected' : ''}>Out of Stock</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom:14px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Item Name</th>
+              <th>Category</th>
+              <th>Area</th>
+              <th>Total</th>
+              <th>Reserved</th>
+              <th>Available</th>
+              <th>Last Updated</th>
+              <th>Status</th>
+              <th>Replenish</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredSupplies.length ? filteredSupplies.map((s) => {
+              const avail = getAvailableStock(s);
+              const status = getStockStatus(s);
+              const badge = status === 'In Stock' ? 'badge-palm' : status === 'Low Stock' ? 'badge-turmeric' : 'badge-alert';
+              return `
+                <tr>
+                  <td><strong>${escapeHtml(s.itemName)}</strong><br/><span class="card-subtitle">${escapeHtml(s.supplierName)}</span></td>
+                  <td>${escapeHtml(s.category)}</td>
+                  <td>${escapeHtml(s.supplierArea)}</td>
+                  <td>${s.totalStock}</td>
+                  <td>${s.reservedStock}</td>
+                  <td><strong>${avail}</strong></td>
+                  <td>${escapeHtml(s.updatedAt)}</td>
+                  <td><span class="badge ${badge}">${escapeHtml(status)}</span></td>
+                  <td>
+                    <button type="button" class="btn btn-secondary btn-sm sup-restock-btn" data-id="${s.id}" ${canManageSupplies ? '' : 'disabled'}>+10 Restock</button>
+                  </td>
+                </tr>
+              `;
+            }).join('') : `<tr><td colspan="9" class="card-subtitle">${escapeHtml(dict.emptySupplies)}</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+
+      <form id="add-supply-form" class="card-sub">
+        <strong style="display:block; margin-bottom:8px;">Add Supply Offer / Inventory Listing</strong>
+        <div class="grid-3">
+          <div class="form-row">
+            <label for="add-sup-name">Item Name</label>
+            <input id="add-sup-name" class="input" type="text" required maxlength="60" placeholder="e.g., Clean Water Packs" />
+          </div>
+          <div class="form-row">
+            <label for="add-sup-cat">Category</label>
+            <select id="add-sup-cat" class="select">
+              <option value="Water">Water</option>
+              <option value="Food">Food</option>
+              <option value="Clothes">Clothes</option>
+              <option value="First Aid">First Aid</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="add-sup-area">Supplier Area</label>
+            <input id="add-sup-area" class="input" type="text" required maxlength="40" placeholder="e.g., Guindy" />
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="form-row" style="width:160px; margin-bottom:0;">
+            <label for="add-sup-qty">Initial Stock Quantity</label>
+            <input id="add-sup-qty" class="input" type="number" min="1" max="1000" value="40" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="align-self:flex-end;" ${canManageSupplies ? '' : 'disabled title="Supplier, Coordinator, or Admin role required"'}>Add Supply Listing</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- B. RELIEF CENTRE MANAGEMENT -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">${icon('building', 16)} Relief Centre Management</h3>
+          <p class="card-subtitle">Verified centres show public address, facilities, accessibility, and capacity. Unverified capacity remains hidden.</p>
+        </div>
+        <span class="badge badge-palm">Coordinator Updates</span>
+      </div>
+      <div class="grid-2">
+        ${state.reliefCentres.map((c) => {
+          const statusBadge = c.status === 'Open' ? 'badge-palm' : c.status === 'Near Capacity' ? 'badge-turmeric' : 'badge-alert';
+          return `
+            <article class="card-sub">
+              <div class="toolbar" style="justify-content:space-between; margin-bottom:6px;">
+                <strong>${escapeHtml(c.name)}</strong>
+                <div class="toolbar">
+                  <span class="badge ${c.verified ? 'badge-palm' : 'badge-turmeric'}">${c.verified ? 'Verified' : 'Unverified'}</span>
+                  <span class="badge ${statusBadge}">${escapeHtml(c.status)}</span>
+                </div>
+              </div>
+              <div class="agent-kv"><strong>Public Address:</strong> ${escapeHtml(c.publicAddress || c.area)}</div>
+              <div class="agent-kv"><strong>Facilities:</strong> ${escapeHtml((c.facilities || []).join(', '))}</div>
+              <div class="agent-kv"><strong>Accessibility:</strong> ${escapeHtml(c.accessibility || 'Standard entry')}</div>
+              <div class="agent-kv" style="margin-bottom:8px;">
+                <strong>Capacity:</strong> ${c.verified ? `${c.occupancy} / ${c.capacity} people` : 'Hidden until coordinator verification'} ·
+                <strong>Updated:</strong> ${escapeHtml(c.updatedAt || 'Today')}
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn btn-secondary btn-sm rc-cycle-status-btn" data-id="${c.id}" ${canManageCentres ? '' : 'disabled'}>Cycle Status</button>
+                ${!c.verified ? `<button type="button" class="btn btn-accent btn-sm rc-verify-btn" data-id="${c.id}" ${canManageCentres ? '' : 'disabled'}>Verify Centre</button>` : ''}
+              </div>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <!-- C. RELIEF REQUESTS + D. WEATHER MONITOR -->
+    <div class="grid-2" style="margin-bottom:16px;">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Submit Help Request</h3>
+            <p class="card-subtitle">Approximate public area and landmark only (no personal addresses or phone numbers).</p>
+          </div>
+          <span class="badge badge-river">Recalculates Swarm</span>
+        </div>
+        <form id="relief-request-form">
+          <div class="grid-2">
+            <div class="form-row">
+              <label for="new-req-item">Required Item</label>
+              <select id="new-req-item" class="select">
+                <option value="water_packs|Clean Water Packs|Water">Clean Water Packs (Water)</option>
+                <option value="food_kits|Emergency Food Kits|Food">Emergency Food Kits (Food)</option>
+                <option value="clothes_kits|Warm Clothes & Blankets|Clothes">Warm Clothes &amp; Blankets (Clothes)</option>
+                <option value="med_kits|First Aid Kits|First Aid">First Aid Kits (First Aid)</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="new-req-qty">Quantity</label>
+              <input id="new-req-qty" class="input" type="number" min="1" max="1000" value="30" required />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="form-row">
+              <label for="new-req-priority">Priority</label>
+              <select id="new-req-priority" class="select">
+                <option value="High">High</option>
+                <option value="Medium" selected>Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="new-req-area">Approximate Area</label>
+              <input id="new-req-area" class="input" type="text" required maxlength="60" placeholder="e.g., Velachery South Sector" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="form-row">
+              <label for="new-req-landmark">Public Landmark</label>
+              <input id="new-req-landmark" class="input" type="text" required maxlength="60" placeholder="e.g., Near Community School Gate" />
+            </div>
+            <div class="form-row">
+              <label for="new-req-lat">Approx. Latitude / Longitude</label>
+              <div style="display:flex; gap:6px;">
+                <input id="new-req-lat" class="input" type="number" step="0.001" value="12.981" required aria-label="Approximate latitude" />
+                <input id="new-req-lng" class="input" type="number" step="0.001" value="80.218" required aria-label="Approximate longitude" />
+              </div>
+            </div>
+          </div>
+          <div class="form-row">
+            <label for="new-req-desc">Notes</label>
+            <input id="new-req-desc" class="input" type="text" maxlength="120" placeholder="Short logistics notes (sanitized)" />
+          </div>
+          <button type="submit" class="btn btn-primary">Submit Relief Request</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">${icon('cloudRain', 16)} Nimbus Weather Monitor (Open-Meteo)</h3>
+            <p class="card-subtitle">Source: ${escapeHtml(w.source)} · Fetched: ${escapeHtml(w.fetchedAt)}</p>
+          </div>
+          <span class="badge ${w.riskLevel === 'HIGH' ? 'badge-alert' : w.riskLevel === 'MODERATE' ? 'badge-turmeric' : 'badge-palm'}">${escapeHtml(w.riskLevel)} RISK</span>
+        </div>
+        <div class="toolbar" style="margin-bottom:12px;">
+          <button id="weather-fetch-btn" type="button" class="btn btn-primary" ${state.weatherLoading ? 'disabled' : ''}>
+            ${icon('refresh', 15)}
+            <span>${state.weatherLoading ? 'Fetching...' : 'Fetch Live Weather'}</span>
+          </button>
+          <button id="weather-demo-toggle" type="button" class="btn btn-secondary" aria-pressed="${state.demoWeatherMode}">
+            Offline / DEMO Fallback: ${state.demoWeatherMode ? 'ON' : 'OFF'}
+          </button>
+        </div>
+        <div class="grid-2" style="gap:8px; margin-bottom:10px;">
+          <div class="card-sub"><strong>Temperature</strong><br/>${w.temperatureC} °C</div>
+          <div class="card-sub"><strong>Rainfall</strong><br/>${w.rainfallMm} mm</div>
+          <div class="card-sub"><strong>Wind Speed</strong><br/>${w.windKmh} km/h</div>
+          <div class="card-sub"><strong>Precip. Probability</strong><br/>${w.precipProb}%</div>
+        </div>
+        <div class="notice-box">${escapeHtml(w.forecastSummary)}${w.lastSuccessAt ? ` Last live update: ${escapeHtml(w.lastSuccessAt)}.` : ''}</div>
+      </div>
+    </div>
+
+    <!-- E. ALERTS (STRICTLY SEPARATED) -->
+    <div class="grid-2" style="margin-bottom:16px;">
+      <div class="card alert-official">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">${icon('alert', 16)} Official Notices (Sample Mode Only)</h3>
+            <p class="card-subtitle">Clearly labelled sample records — never invented live alerts.</p>
+          </div>
+          <span class="badge badge-palm">SAMPLE ONLY</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          ${state.alerts.map((a) => `
+            <div class="card-sub">
+              <div class="toolbar" style="justify-content:space-between; margin-bottom:4px;">
+                <strong>${escapeHtml(a.authority)}</strong>
+                <span class="badge ${a.severity === 'HIGH' ? 'badge-alert' : a.severity === 'MODERATE' ? 'badge-turmeric' : 'badge-palm'}">${escapeHtml(a.severity)}</span>
+              </div>
+              <div class="agent-kv">${escapeHtml(a.message)}</div>
+              <div class="card-subtitle">${escapeHtml(a.issuedAt)}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="card alert-community">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">${icon('flag', 16)} Community Reports (Separate Feed)</h3>
+            <p class="card-subtitle">Unverified user observations kept strictly separate from sample official notices.</p>
+          </div>
+          <span class="badge badge-turmeric">COMMUNITY</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:10px;">
+          ${state.communityReports.map((c) => `
+            <div class="card-sub">
+              <div class="toolbar" style="justify-content:space-between; margin-bottom:4px;">
+                <strong>${escapeHtml(c.area)}</strong>
+                <span class="badge ${c.verified ? 'badge-palm' : 'badge-turmeric'}">${c.verified ? 'Verified' : 'Unverified'}</span>
+              </div>
+              <div class="agent-kv" style="margin-bottom:6px;">${escapeHtml(c.text)}</div>
+              <div class="toolbar" style="justify-content:space-between;">
+                <span class="card-subtitle">${escapeHtml(c.submittedAt)} · Flags: ${c.flaggedCount}</span>
+                <div class="toolbar">
+                  <button type="button" class="btn btn-secondary btn-sm comm-flag-btn" data-id="${c.id}">${icon('flag', 13)} Report Inaccurate Listing</button>
+                  ${canVerify && !c.verified ? `<button type="button" class="btn btn-accent btn-sm comm-verify-btn" data-id="${c.id}">Verify</button>` : ''}
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <form id="comm-report-form" class="toolbar">
+          <div style="flex:1;">
+            <label for="comm-report-input" class="sr-only">Add community observation</label>
+            <input id="comm-report-input" class="input" type="text" required maxlength="120" placeholder="Add sanitized road or supply observation..." />
+          </div>
+          <button type="submit" class="btn btn-secondary btn-sm">Submit Report</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- F. PREPAREDNESS CHECKLIST + FIRESTORE RULES PREVIEW -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Preparedness Checklist</h3>
+          <span class="badge badge-palm">${checkedCount} / ${state.checklist.length} Ready</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          ${state.checklist.map((item) => `
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" class="prep-item-chk" data-id="${item.id}" ${item.checked ? 'checked' : ''} />
+              <span>${escapeHtml(item.label)}</span>
+            </label>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Firestore Security Rules (<code>firestore.rules</code>)</h3>
+            <p class="card-subtitle">Role-based access control and zero-negative-stock invariants.</p>
+          </div>
+          <div class="toolbar">
+            <button id="rules-copy-btn" type="button" class="btn btn-secondary btn-sm">${icon('copy', 14)} Copy</button>
+            <button id="rules-dl-btn" type="button" class="btn btn-primary btn-sm">${icon('download', 14)} Download</button>
+          </div>
+        </div>
+        <pre class="code-preview">${escapeHtml(FIRESTORE_RULES_PREVIEW)}</pre>
+      </div>
+    </div>
+  `;
+
+  container.querySelector('#sup-search').addEventListener('input', (e) => {
+    filterState.search = e.target.value.toLowerCase();
+    renderSuppliesWeatherPage(container, state, handlers);
+  });
+  container.querySelector('#sup-cat-filter').addEventListener('change', (e) => {
+    filterState.category = e.target.value;
+    renderSuppliesWeatherPage(container, state, handlers);
+  });
+  container.querySelector('#sup-status-filter').addEventListener('change', (e) => {
+    filterState.stockStatus = e.target.value;
+    renderSuppliesWeatherPage(container, state, handlers);
+  });
+  container.querySelectorAll('.sup-restock-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onRestockSupply(btn.dataset.id, 10));
+  });
+  container.querySelector('#add-supply-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    handlers.onAddSupply({
+      itemName: container.querySelector('#add-sup-name').value,
+      category: container.querySelector('#add-sup-cat').value,
+      supplierArea: container.querySelector('#add-sup-area').value,
+      totalStock: Number(container.querySelector('#add-sup-qty').value)
+    });
+  });
+
+  container.querySelectorAll('.rc-cycle-status-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onCycleCentreStatus(btn.dataset.id));
+  });
+  container.querySelectorAll('.rc-verify-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onVerifyCentre(btn.dataset.id));
+  });
+
+  container.querySelector('#relief-request-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const [itemKey, itemName, category] = container.querySelector('#new-req-item').value.split('|');
+    handlers.onSubmitRequest({
+      itemKey,
+      itemName,
+      category,
+      qty: Number(container.querySelector('#new-req-qty').value),
+      priority: container.querySelector('#new-req-priority').value,
+      area: container.querySelector('#new-req-area').value,
+      landmark: container.querySelector('#new-req-landmark').value,
+      lat: Number(container.querySelector('#new-req-lat').value),
+      lng: Number(container.querySelector('#new-req-lng').value),
+      description: container.querySelector('#new-req-desc').value
+    });
+  });
+
+  container.querySelector('#weather-fetch-btn').addEventListener('click', handlers.onFetchWeather);
+  container.querySelector('#weather-demo-toggle').addEventListener('click', handlers.onToggleDemoWeather);
+
+  container.querySelectorAll('.comm-flag-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onFlagCommunity(btn.dataset.id));
+  });
+  container.querySelectorAll('.comm-verify-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onVerifyCommunity(btn.dataset.id));
+  });
+  container.querySelector('#comm-report-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = container.querySelector('#comm-report-input');
+    handlers.onAddCommunityReport(input.value);
+    input.value = '';
+  });
+
+  container.querySelectorAll('.prep-item-chk').forEach((chk) => {
+    chk.addEventListener('change', () => handlers.onToggleChecklist(chk.dataset.id, chk.checked));
+  });
+
+  container.querySelector('#rules-copy-btn').addEventListener('click', handlers.onCopyRules);
+  container.querySelector('#rules-dl-btn').addEventListener('click', handlers.onDownloadRules);
+}
+
+// --- src\pages\rbacTestsPage.js ---
+
+function renderRbacTestsPage(container, state, testResults, handlers) {
+  const permissionRows = [
+    ['View Public Dashboard & Relief Centres', 'viewPublicDashboard'],
+    ['Submit Relief Request / Community Report', 'submitRequest'],
+    ['Report Inaccurate Listing', 'flagListing'],
+    ['Run Swarm Orchestration', 'runOrchestration'],
+    ['Confirm / Reject Proposed Orders', 'confirmOrder'],
+    ['Accept / Decline Assigned Deliveries', 'acceptDeclineOrder'],
+    ['Update Delivery Transit / Delivered', 'updateDeliveryTransit'],
+    ['Volunteer GPS Opt-In', 'volunteerGpsOptIn'],
+    ['Place & Manage Hazard Zones', 'placeHazard'],
+    ['Verify & Update Relief Centres', 'manageCentres'],
+    ['Manage Supply Listings & Restock', 'manageSupplies'],
+    ['Verify Community Reports', 'verifyCommunityReport'],
+    ['Manage System Configuration', 'manageSystemConfig']
+  ];
+
+  const passedCount = testResults ? testResults.filter((r) => r.pass).length : 0;
+
+  container.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:16px; margin-bottom:16px;">
+      <!-- Login / Account Session Card -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">${icon('shield', 16)} RLS WORKERS Account &amp; Session Mode</h2>
+            <p class="card-subtitle">Works with zero Firebase keys in local DEMO mode, or connect Firebase Auth in <code>.env</code>.</p>
+          </div>
+          <span class="badge ${state.firebaseStatus.configured ? 'badge-palm' : 'badge-turmeric'}">
+            ${escapeHtml(state.firebaseStatus.mode)} SESSION
+          </span>
+        </div>
+
+        <div class="grid-2">
+          <form id="login-auth-form" class="card-sub">
+            <strong style="display:block; margin-bottom:8px;">Firebase Sign-In (Optional)</strong>
+            <div class="form-row">
+              <label for="login-email">Email</label>
+              <input id="login-email" class="input" type="email" autocomplete="username" placeholder="operator@rls-workers.example" ${state.firebaseStatus.configured ? 'required' : 'disabled'} />
+            </div>
+            <div class="form-row">
+              <label for="login-password">Password</label>
+              <input id="login-password" class="input" type="password" autocomplete="current-password" placeholder="••••••••" ${state.firebaseStatus.configured ? 'required' : 'disabled'} />
+            </div>
+            <div class="toolbar">
+              <button type="submit" class="btn btn-primary btn-sm" ${state.firebaseStatus.configured ? '' : 'disabled'}>Sign In with Firebase</button>
+              ${state.authUser ? `<button id="logout-btn" type="button" class="btn btn-secondary btn-sm">Sign Out</button>` : ''}
+            </div>
+          </form>
+
+          <div class="card-sub">
+            <strong style="display:block; margin-bottom:6px;">Active Prototype Role Switcher</strong>
+            <p class="card-subtitle" style="margin-bottom:10px;">
+              Use the buttons below in DEMO mode to verify how RLS WORKERS restricts actions per role. Real enforcement runs server-side in <code>firestore.rules</code>.
+            </p>
+            <div class="pill-group" role="group" aria-label="Role switcher" style="margin-bottom:10px;">
+              ${ROLES.map((r) => `
+                <button type="button" class="pill-btn rbac-role-btn ${state.role === r ? 'active' : ''}" data-role="${r}">${r}</button>
+              `).join('')}
+            </div>
+            <div class="toolbar">
+              <button id="rbac-reset-demo-btn" type="button" class="btn btn-secondary btn-sm">Reset DEMO Data</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RBAC Permissions Matrix -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Role-Based Access Control Matrix</h3>
+            <p class="card-subtitle">Active Role: <strong>${escapeHtml(state.role)}</strong></p>
+          </div>
+          <span class="badge badge-river">5 Roles</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Action / Capability</th>
+                ${ROLES.map((r) => `<th>${r}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${permissionRows.map(([label, permKey]) => `
+                <tr>
+                  <td><strong>${escapeHtml(label)}</strong></td>
+                  ${ROLES.map((r) => `<td>${hasPermission(r, permKey) ? icon('check', 15) : '—'}</td>`).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Automated Test Runner -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Automated In-Browser Verification</h3>
+            <p class="card-subtitle">Executes live assertions against ES modules (<code>distance</code>, <code>inventory</code>, <code>agents</code>, <code>orders</code>, <code>permissions</code>).</p>
+          </div>
+          <button id="rbac-run-tests-btn" type="button" class="btn btn-primary">${icon('play', 15)} Run All Tests</button>
+        </div>
+
+        <div class="${testResults ? (passedCount === testResults.length ? 'notice-box' : 'warn-box') : 'notice-box'}" style="margin-bottom:12px;">
+          ${testResults
+            ? `Test Summary: ${passedCount} / ${testResults.length} passed (${passedCount === testResults.length ? 'ALL PASS' : 'CHECK FAILURES'}).`
+            : 'Click "Run All Tests" to execute automated verification.'}
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Test Name</th>
+                <th>Status</th>
+                <th>Expected</th>
+                <th>Actual</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${testResults ? testResults.map((t) => `
+                <tr>
+                  <td><strong>${escapeHtml(t.name)}</strong></td>
+                  <td><span class="${t.pass ? 'test-pass' : 'test-fail'}">${t.pass ? 'PASS' : 'FAIL'}</span></td>
+                  <td>${escapeHtml(t.expected)}</td>
+                  <td>${escapeHtml(t.actual)}</td>
+                </tr>
+              `).join('') : '<tr><td colspan="4" class="card-subtitle">No tests run yet in this session.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  container.querySelectorAll('.rbac-role-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onRoleChange(btn.dataset.role));
+  });
+  container.querySelector('#rbac-run-tests-btn').addEventListener('click', handlers.onRunTests);
+  container.querySelector('#rbac-reset-demo-btn').addEventListener('click', handlers.onResetDemo);
+  container.querySelector('#login-auth-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    handlers.onFirebaseLogin(
+      container.querySelector('#login-email').value,
+      container.querySelector('#login-password').value
+    );
+  });
+  const logoutBtn = container.querySelector('#logout-btn');
+  if (logoutBtn) logoutBtn.addEventListener('click', handlers.onFirebaseLogout);
+}
+
+// --- src\main.js ---
+
+
+const mapService = new TacticalMapService();
+let latestTestResults = null;
+
+function announce(msg) {
+  const el = document.getElementById('aria-announcer');
+  if (el) {
+    el.textContent = '';
+    setTimeout(() => { el.textContent = msg; }, 30);
+  }
+}
+
+function showToast(msg, type = 'info') {
+  const toast = document.getElementById('toast-banner');
+  if (!toast) return;
+  toast.hidden = false;
+  toast.className = `toast-banner ${type === 'error' ? 'error' : type === 'success' ? 'success' : ''}`;
+  toast.textContent = msg;
+  appState.notifications.unshift(msg);
+  appState.notifications = appState.notifications.slice(0, 15);
+  announce(msg);
+}
+
+function requirePerm(action, label) {
+  if (hasPermission(appState.role, action)) return true;
+  showToast(`Permission denied for role "${appState.role}" on "${label}".`, 'error');
+  return false;
+}
+
+function applyStaticI18n() {
+  const dict = I18N[appState.lang];
+  document.documentElement.lang = appState.lang;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (dict[key]) el.textContent = dict[key];
+  });
+}
+
+async function handleRunOrchestration() {
+  if (!requirePerm('runOrchestration', 'Run Swarm Orchestration')) return;
+  const req = appState.requests.find((r) => r.id === appState.selectedRequestId) || appState.requests[0];
+  if (!req) return;
+
+  appState.orchestrationLoading = true;
+  appState.agentSnapshots = {
+    weather: { status: 'RUNNING', input: req.area, output: 'Fetching weather...' },
+    supply: { status: 'WAITING', input: `${req.qty} x ${req.itemName}`, output: 'Queued' },
+    location: { status: 'WAITING', input: `${appState.selectedRadiusKm} km`, output: 'Queued' },
+    hazard: { status: 'WAITING', input: `${appState.hazards.length} hazards`, output: 'Queued' },
+    coordinator: { status: 'WAITING', input: 'Scoring engine', output: 'Queued' }
+  };
+  render();
+
+  const res = await runOrchestration(req, {
+    supplies: appState.supplies,
+    reliefCentres: appState.reliefCentres,
+    hazards: appState.hazards,
+    radiusKm: appState.selectedRadiusKm,
+    forceDemoWeather: appState.demoWeatherMode,
+    lastWeatherSuccessAt: appState.weather.lastSuccessAt
+  });
+
+  appState.orchestrationLoading = false;
+  appState.weather = res.weatherAssessment;
+  appState.lastOrchestration = res;
+  appState.executionLog = [...res.log, ...appState.executionLog].slice(0, 60);
+
+  appState.agentSnapshots = {
+    weather: {
+      status: res.weatherAssessment.riskLevel === 'HIGH' ? 'WARN' : 'DONE',
+      input: res.request.area,
+      output: `${res.weatherAssessment.riskLevel} (${res.weatherAssessment.source})`
+    },
+    supply: {
+      status: res.supplyAssessment.hasRegionalShortage ? 'WARN' : 'DONE',
+      input: `${req.qty} x ${req.itemName}`,
+      output: res.supplyAssessment.hasRegionalShortage
+        ? `Shortage: ${res.supplyAssessment.regionalShortage} units`
+        : `${res.supplyAssessment.totalRegionalAvailable} available`
+    },
+    location: {
+      status: res.locationAssessment.nearbySuppliers.length ? 'DONE' : 'WARN',
+      input: `${appState.selectedRadiusKm} km radius`,
+      output: `${res.locationAssessment.nearbySuppliers.length} suppliers, ${res.locationAssessment.nearbyCentres.length} centres`
+    },
+    hazard: {
+      status: res.routeAssessment.avoidedHazardNames.length ? 'WARN' : 'DONE',
+      input: `${appState.hazards.length} hazard zones`,
+      output: res.routeAssessment.avoidedHazardNames.length
+        ? `Avoided: ${res.routeAssessment.avoidedHazardNames.join(', ')}`
+        : 'Corridors clear'
+    },
+    coordinator: {
+      status: res.topRecommendation ? 'DONE' : 'WARN',
+      input: `${res.rankedRecommendations.length} ranked`,
+      output: res.topRecommendation
+        ? `Top: ${res.topRecommendation.supplierName} (${res.topRecommendation.score})`
+        : 'No match'
+    }
+  };
+
+  showToast(
+    res.topRecommendation
+      ? `Swarm finished: Top match ${res.topRecommendation.supplierName} (${res.topRecommendation.score}/100). Coordinator approval required.`
+      : 'Swarm finished: No matching suppliers available.',
+    res.topRecommendation ? 'success' : 'error'
+  );
+  notify();
+}
+
+function handleProposeTopOrder() {
+  if (!requirePerm('proposeOrder', 'Create Proposed Match')) return;
+  const res = appState.lastOrchestration;
+  const top = res?.topRecommendation;
+  if (!top || top.allocatableQty <= 0) {
+    showToast('No allocatable stock at top recommendation.', 'error');
+    return;
+  }
+
+  const supply = appState.supplies.find((s) => s.id === top.supplyId);
+  const allocationId = `ALLOC-${res.request.id}-${supply.id}`;
+  const reserved = reserveStock(supply, top.allocatableQty, allocationId, appState.allocationRegistry);
+  if (!reserved.ok) {
+    showToast(reserved.reason, 'error');
+    return;
+  }
+
+  const availVehicle = appState.vehicles.find((v) => v.status === 'Idle') || appState.vehicles[0];
+  const orderId = `ORD-${501 + appState.deliveryOrders.length}`;
+  appState.deliveryOrders.unshift({
+    id: orderId,
+    allocationId,
+    requestId: res.request.id,
+    supplyId: supply.id,
+    supplierId: supply.supplierId,
+    supplierName: supply.supplierName,
+    destinationArea: res.request.area,
+    itemKey: supply.itemKey,
+    itemName: supply.itemName,
+    qty: top.allocatableQty,
+    status: ORDER_STATUS.PROPOSED,
+    vehicleId: availVehicle ? availVehicle.id : 'VAN-01',
+    vehicleProgress: 0,
+    avoidedHazards: [...top.route.avoidedHazards],
+    waypoints: top.route.waypoints,
+    distanceKm: top.route.distanceKm,
+    etaMin: top.route.etaMin,
+    history: [`${new Date().toLocaleTimeString()} — Proposed Match created (${top.allocatableQty} units reserved)`]
+  });
+
+  showToast(`Created ${orderId} (PROPOSED MATCH). Coordinator confirmation required next.`, 'success');
+  notify();
+}
+
+function render() {
+  applyStaticI18n();
+  renderStatusStrip(document.getElementById('top-status-strip'), appState);
+
+  renderHeader(document.getElementById('app-header'), appState, {
+    onRoleChange: (role) => {
+      appState.role = role;
+      appState.placeHazardMode = false;
+      showToast(`Prototype role switched to ${role}.`);
+      notify();
+    },
+    onLangToggle: () => {
+      appState.lang = appState.lang === 'en' ? 'ta' : 'en';
+      notify();
+    },
+    onNotifClick: () => {
+      showToast(appState.notifications[0] || 'No new notifications.');
+    }
+  });
+
+  renderSidebar(document.getElementById('app-sidebar'), appState, (tabId) => {
+    appState.activeTab = tabId;
+    document.querySelectorAll('.tab-view').forEach((sec) => sec.classList.remove('active'));
+    document.getElementById(`tab-${tabId}`).classList.add('active');
+    render();
+    if (tabId === 'map') mapService.invalidate();
+  });
+
+  renderFooter(document.getElementById('app-footer'), appState);
+
+  document.querySelectorAll('.tab-view').forEach((sec) => {
+    sec.classList.toggle('active', sec.id === `tab-${appState.activeTab}`);
+  });
+
+  if (appState.activeTab === 'console') {
+    renderSwarmConsolePage(document.getElementById('tab-console'), appState, {
+      onSelectRequest: (id) => {
+        appState.selectedRequestId = id;
+        notify(false);
+      },
+      onSelectRadius: (r) => {
+        appState.selectedRadiusKm = r;
+        notify(false);
+      },
+      onRunOrchestration: handleRunOrchestration,
+      onProposeTopOrder: handleProposeTopOrder,
+      onClearLog: () => {
+        appState.executionLog = [];
+        notify(false);
+      }
+    });
+  } else if (appState.activeTab === 'map') {
+    renderTacticalMapPage(document.getElementById('tab-map'), appState, mapService, {
+      onMapClick: async (latlng) => {
+        if (!appState.placeHazardMode) return;
+        if (!requirePerm('placeHazard', 'Place hazard on map')) {
+          appState.placeHazardMode = false;
+          notify(false);
+          return;
+        }
+        const name = prompt('Enter hazard name (e.g., Bridge Waterlogging):', 'Road Blockage');
+        if (!name) return;
+        const cleanName = sanitizeText(name);
+        if (!cleanName) return;
+        const radStr = prompt('Enter radius in km (0.2 - 10):', '0.7');
+        const radiusKm = Math.max(0.2, Math.min(10, Number(radStr) || 0.7));
+        const hazard = {
+          id: `HAZ-${appState.hazards.length + 1}`,
+          name: cleanName,
+          category: 'Flooded Road',
+          description: 'Added via tactical map click',
+          lat: Number(latlng.lat.toFixed(5)),
+          lng: Number(latlng.lng.toFixed(5)),
+          radiusKm
+        };
+        appState.hazards.push(hazard);
+        await saveHazardToFirestoreOptional(appState.firebaseStatus, hazard);
+        appState.placeHazardMode = false;
+        showToast(`Hazard "${cleanName}" (${radiusKm} km) added.`, 'success');
+        notify();
+      },
+      onAreaSearch: async (rawQuery) => {
+        const q = sanitizeText(rawQuery);
+        if (!q) return;
+        const local = [...appState.requests, ...appState.reliefCentres, ...appState.supplies].find((x) =>
+          (x.area || x.name || x.supplierName || '').toLowerCase().includes(q.toLowerCase())
+        );
+        if (local) {
+          appState.mapCenter = { lat: local.lat, lng: local.lng, label: local.area || local.name || local.supplierName };
+          mapService.focus(local.lat, local.lng, 14);
+          showToast(`Centered map on ${appState.mapCenter.label}.`);
+          notify(false);
+          return;
+        }
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+          const hits = await res.json();
+          if (hits?.[0]) {
+            const lat = Number(hits[0].lat);
+            const lng = Number(hits[0].lon);
+            appState.mapCenter = { lat, lng, label: hits[0].display_name };
+            mapService.focus(lat, lng, 13);
+            showToast(`Centered map on ${hits[0].display_name}`);
+            notify(false);
+          } else {
+            showToast(`No area matched "${q}".`, 'error');
+          }
+        } catch {
+          showToast(`Offline search: no local zone matched "${q}".`, 'error');
+        }
+      },
+      onSetManualCenter: ({ label, lat, lng }) => {
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+          showToast('Please enter valid latitude and longitude coordinates.', 'error');
+          return;
+        }
+        const cleanLabel = sanitizeText(label) || `Manual Zone (${lat.toFixed(3)}, ${lng.toFixed(3)})`;
+        appState.mapCenter = { lat, lng, label: cleanLabel };
+        mapService.focus(lat, lng, 13);
+        showToast(`Map center updated to ${cleanLabel}.`, 'success');
+        notify(false);
+      },
+      onFilterCategory: (cat) => {
+        appState.mapCategoryFilter = cat;
+        notify(false);
+      },
+      onFilterRadius: (val) => {
+        appState.mapRadiusFilterKm = val;
+        notify(false);
+      },
+      onGeolocate: () => {
+        if (!navigator.geolocation) {
+          showToast('Geolocation is not supported in this browser.', 'error');
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(3));
+            const lng = Number(pos.coords.longitude.toFixed(3));
+            appState.mapCenter = { lat, lng, label: 'Device Approximate Area' };
+            mapService.focus(lat, lng, 13);
+            showToast(`Centered on approximate device location (~${lat}, ${lng}).`, 'success');
+            notify(false);
+          },
+          (err) => {
+            showToast(`Location permission denied or unavailable (${err.message}). Keeping default view.`, 'error');
+          },
+          { timeout: 6000 }
+        );
+      },
+      onTogglePlaceHazard: () => {
+        if (!requirePerm('placeHazard', 'Mark hazard on map')) return;
+        appState.placeHazardMode = !appState.placeHazardMode;
+        notify(false);
+      },
+      onToggleLayer: (layer, checked) => {
+        appState.visibleLayers[layer] = checked;
+        mapService.renderAll(appState);
+      },
+      onSubmitHazardForm: async ({ name, category, description, lat, lng, radiusKm }) => {
+        if (!requirePerm('placeHazard', 'Add Hazard Zone')) return;
+        const cleanName = sanitizeText(name);
+        if (!cleanName || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        const hazard = {
+          id: `HAZ-${appState.hazards.length + 1}`,
+          name: cleanName,
+          category: sanitizeText(category),
+          description: sanitizeText(description),
+          lat,
+          lng,
+          radiusKm: Math.max(0.2, Math.min(15, radiusKm || 0.7))
+        };
+        appState.hazards.push(hazard);
+        await saveHazardToFirestoreOptional(appState.firebaseStatus, hazard);
+        showToast(`Hazard "${cleanName}" created.`, 'success');
+        notify();
+      }
+    });
+  } else if (appState.activeTab === 'orders') {
+    renderOrdersFleetPage(document.getElementById('tab-orders'), appState, mapService, {
+      onToggleGpsOptIn: () => {
+        if (!requirePerm('volunteerGpsOptIn', 'Volunteer GPS Opt-In')) return;
+        appState.gpsOptIn = !appState.gpsOptIn;
+        showToast(`Volunteer GPS Opt-In turned ${appState.gpsOptIn ? 'ON (active transit only)' : 'OFF'}.`);
+        notify(false);
+      },
+      onOrderAction: (orderId, action) => {
+        const order = appState.deliveryOrders.find((o) => o.id === orderId);
+        const res = transitionDeliveryOrder(
+          order,
+          action,
+          appState.role,
+          appState.supplies,
+          appState.allocationRegistry,
+          appState.vehicles
+        );
+        if (!res.ok) {
+          showToast(res.reason, 'error');
+          return;
+        }
+        const hasActiveTransit = appState.deliveryOrders.some((o) => o.status === ORDER_STATUS.IN_TRANSIT);
+        if (!hasActiveTransit && appState.gpsOptIn) {
+          appState.gpsOptIn = false;
+        }
+        showToast(`Order ${order.id} updated to ${order.status}.`, 'success');
+        notify();
+      },
+      onToggleVolunteerAvailability: (volId) => {
+        if (!requirePerm('updateVolunteerProfile', 'Update Volunteer Availability')) return;
+        const vol = appState.volunteers.find((v) => v.id === volId);
+        if (!vol) return;
+        const cycle = ['Available', 'Standby', 'Off Duty'];
+        vol.availability = cycle[(cycle.indexOf(vol.availability) + 1) % cycle.length];
+        showToast(`${vol.codename} status updated to ${vol.availability}.`, 'success');
+        notify();
+      },
+      onVerifyVolunteer: (volId) => {
+        if (!requirePerm('verifyCommunityReport', 'Verify Volunteer')) return;
+        const vol = appState.volunteers.find((v) => v.id === volId);
+        if (!vol) return;
+        vol.verified = true;
+        showToast(`${vol.codename} marked verified.`, 'success');
+        notify();
+      },
+      onAddVolunteer: ({ codename, serviceArea, supportCategory }) => {
+        if (!requirePerm('updateVolunteerProfile', 'Register Volunteer Profile')) return;
+        const cleanName = sanitizeText(codename);
+        const cleanArea = sanitizeText(serviceArea);
+        if (!cleanName || !cleanArea) {
+          showToast('Please enter display codename and approximate service area.', 'error');
+          return;
+        }
+        appState.volunteers.unshift({
+          id: `VOL-${10 + appState.volunteers.length}`,
+          codename: `${cleanName} (DEMO)`,
+          serviceArea: cleanArea,
+          supportCategory: sanitizeText(supportCategory),
+          verified: false,
+          availability: 'Available',
+          lat: 12.995,
+          lng: 80.220,
+          serviceRadiusKm: 2.0
+        });
+        showToast(`Volunteer profile "${cleanName}" saved without private contact fields.`, 'success');
+        notify();
+      }
+    });
+  } else if (appState.activeTab === 'supplies') {
+    renderSuppliesWeatherPage(document.getElementById('tab-supplies'), appState, {
+      onRestockSupply: (supplyId, addQty) => {
+        if (!requirePerm('manageSupplies', 'Restock Supply')) return;
+        const sup = appState.supplies.find((s) => s.id === supplyId);
+        const res = restockSupply(sup, addQty);
+        if (!res.ok) {
+          showToast(res.reason, 'error');
+          return;
+        }
+        showToast(`Restocked +${addQty} units for ${sup.itemName}.`, 'success');
+        notify();
+      },
+      onAddSupply: ({ itemName, category, supplierArea, totalStock }) => {
+        if (!requirePerm('manageSupplies', 'Add Supply Listing')) return;
+        const cleanName = sanitizeText(itemName);
+        const cleanArea = sanitizeText(supplierArea);
+        const qty = clampPositiveInt(totalStock, 1, 1000);
+        if (!cleanName || !cleanArea || !qty) {
+          showToast('Invalid supply inputs.', 'error');
+          return;
+        }
+        const keyMap = {
+          Water: 'water_packs',
+          Food: 'food_kits',
+          Clothes: 'clothes_kits',
+          'First Aid': 'med_kits'
+        };
+        const key = keyMap[category] || cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        appState.supplies.unshift({
+          id: `SUP-${appState.supplies.length + 1}`,
+          itemKey: key,
+          itemName: `${cleanName} (DEMO)`,
+          category: sanitizeText(category),
+          supplierId: `DEP-${appState.supplies.length + 1}`,
+          supplierName: `${cleanArea} Depot (DEMO)`,
+          supplierArea: cleanArea,
+          lat: 13.01,
+          lng: 80.22,
+          totalStock: qty,
+          reservedStock: 0,
+          updatedAt: new Date().toLocaleTimeString()
+        });
+        showToast(`Added supply listing "${cleanName}".`, 'success');
+        notify();
+      },
+      onCycleCentreStatus: (centreId) => {
+        if (!requirePerm('manageCentres', 'Update Relief Centre Status')) return;
+        const rc = appState.reliefCentres.find((c) => c.id === centreId);
+        if (!rc) return;
+        const statuses = ['Open', 'Near Capacity', 'Closed'];
+        rc.status = statuses[(statuses.indexOf(rc.status) + 1) % statuses.length];
+        rc.updatedAt = new Date().toLocaleTimeString();
+        showToast(`${rc.name} status updated to ${rc.status}.`, 'success');
+        notify();
+      },
+      onVerifyCentre: (centreId) => {
+        if (!requirePerm('manageCentres', 'Verify Relief Centre')) return;
+        const rc = appState.reliefCentres.find((c) => c.id === centreId);
+        if (!rc) return;
+        rc.verified = true;
+        rc.updatedAt = new Date().toLocaleTimeString();
+        showToast(`${rc.name} verified by coordinator.`, 'success');
+        notify();
+      },
+      onSubmitRequest: async (payload) => {
+        const area = sanitizeText(payload.area);
+        const landmark = sanitizeText(payload.landmark);
+        const description = sanitizeText(payload.description);
+        const qty = clampPositiveInt(payload.qty, 1, 1000);
+        if (!area || !landmark || !qty || !Number.isFinite(payload.lat) || !Number.isFinite(payload.lng)) {
+          showToast('Please provide valid request details.', 'error');
+          return;
+        }
+        const newReq = {
+          id: `REQ-${101 + appState.requests.length}`,
+          itemKey: payload.itemKey,
+          itemName: payload.itemName,
+          category: payload.category,
+          qty,
+          priority: payload.priority,
+          area: area.includes('Approx') ? area : `${area} (Approx.)`,
+          landmark,
+          description,
+          lat: payload.lat,
+          lng: payload.lng,
+          approxRadiusKm: 0.7,
+          createdAt: new Date().toLocaleTimeString()
+        };
+        appState.requests.unshift(newReq);
+        appState.selectedRequestId = newReq.id;
+        appState.lastOrchestration = await runOrchestration(newReq, {
+          supplies: appState.supplies,
+          reliefCentres: appState.reliefCentres,
+          hazards: appState.hazards,
+          radiusKm: appState.selectedRadiusKm,
+          forceDemoWeather: appState.demoWeatherMode
+        });
+        showToast(`Relief request ${newReq.id} added and matching recommendations recalculated.`, 'success');
+        notify();
+      },
+      onFetchWeather: async () => {
+        const req = appState.requests.find((r) => r.id === appState.selectedRequestId) || appState.requests[0];
+        appState.weatherLoading = true;
+        render();
+        appState.weather = await fetchWeatherForZone(req, {
+          forceDemo: appState.demoWeatherMode,
+          lastSuccessAt: appState.weather.lastSuccessAt
+        });
+        appState.weatherLoading = false;
+        showToast(`Weather updated for ${req.area}: ${appState.weather.riskLevel} risk.`);
+        notify(false);
+      },
+      onToggleDemoWeather: async () => {
+        appState.demoWeatherMode = !appState.demoWeatherMode;
+        const req = appState.requests.find((r) => r.id === appState.selectedRequestId) || appState.requests[0];
+        appState.weather = await fetchWeatherForZone(req, {
+          forceDemo: appState.demoWeatherMode,
+          lastSuccessAt: appState.weather.lastSuccessAt
+        });
+        notify(false);
+      },
+      onFlagCommunity: (id) => {
+        const rep = appState.communityReports.find((r) => r.id === id);
+        if (rep) {
+          rep.flaggedCount += 1;
+          showToast(`Flagged inaccurate listing on report ${rep.id}.`);
+          notify();
+        }
+      },
+      onVerifyCommunity: (id) => {
+        if (!requirePerm('verifyCommunityReport', 'Verify Community Report')) return;
+        const rep = appState.communityReports.find((r) => r.id === id);
+        if (rep) {
+          rep.verified = true;
+          showToast(`Community report ${rep.id} verified.`, 'success');
+          notify();
+        }
+      },
+      onAddCommunityReport: (text) => {
+        const clean = sanitizeText(text);
+        if (!clean) return;
+        appState.communityReports.unshift({
+          id: `COM-${appState.communityReports.length + 1}`,
+          area: 'Public Corridor Observation (DEMO)',
+          submittedAt: new Date().toLocaleTimeString(),
+          text: clean,
+          verified: false,
+          flaggedCount: 0
+        });
+        showToast('Community report added (unverified).');
+        notify();
+      },
+      onToggleChecklist: (id, checked) => {
+        const item = appState.checklist.find((c) => c.id === id);
+        if (item) {
+          item.checked = checked;
+          notify();
+        }
+      },
+      onCopyRules: async () => {
+        try {
+          await navigator.clipboard.writeText(FIRESTORE_RULES_PREVIEW);
+          showToast('Copied firestore.rules preview to clipboard.', 'success');
+        } catch {
+          showToast('Clipboard unavailable; use Download instead.', 'error');
+        }
+      },
+      onDownloadRules: () => {
+        const blob = new Blob([FIRESTORE_RULES_PREVIEW], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'firestore.rules';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+    });
+  } else if (appState.activeTab === 'rbac') {
+    renderRbacTestsPage(document.getElementById('tab-rbac'), appState, latestTestResults, {
+      onRoleChange: (role) => {
+        appState.role = role;
+        appState.placeHazardMode = false;
+        showToast(`Prototype role switched to ${role}.`);
+        notify();
+      },
+      onResetDemo: () => {
+        resetDemoState();
+        showToast('DEMO dataset restored to initial state.', 'success');
+        render();
+      },
+      onFirebaseLogin: async (email, password) => {
+        const res = await signInFirebaseEmail(appState.firebaseStatus, sanitizeText(email), password);
+        if (!res.ok) {
+          showToast(res.reason, 'error');
+          return;
+        }
+        appState.authUser = { uid: res.uid };
+        appState.role = res.role;
+        showToast(`Signed in via Firebase (${res.role}).`, 'success');
+        notify(false);
+      },
+      onFirebaseLogout: async () => {
+        await signOutFirebase(appState.firebaseStatus);
+        appState.authUser = null;
+        appState.role = 'Public';
+        showToast('Signed out.');
+        notify(false);
+      },
+      onRunTests: async () => {
+        latestTestResults = await executeAllAutomatedTests();
+        const passed = latestTestResults.filter((t) => t.pass).length;
+        showToast(`Automated test suite finished: ${passed}/${latestTestResults.length} passed.`, passed === latestTestResults.length ? 'success' : 'error');
+        render();
+      }
+    });
+  }
+}
+
+function startFleetSimulation() {
+  setInterval(() => {
+    let anyInTransit = false;
+    appState.deliveryOrders.forEach((o) => {
+      if (o.status === ORDER_STATUS.IN_TRANSIT) {
+        o.vehicleProgress = Math.min(0.98, (o.vehicleProgress || 0) + 0.03);
+        mapService.updateVehiclePosition(o);
+        anyInTransit = true;
+      }
+    });
+    if (anyInTransit && appState.activeTab === 'orders') {
+      const gpsBadge = document.getElementById('orders-gps-badge');
+      const active = appState.deliveryOrders.find((o) => o.status === ORDER_STATUS.IN_TRANSIT);
+      if (gpsBadge && appState.gpsOptIn && active) {
+        const pos = mapService.interpolateWaypoints(active.waypoints, active.vehicleProgress || 0);
+        gpsBadge.textContent = `Sharing Approx. Zone (${pos[0].toFixed(2)}, ${pos[1].toFixed(2)}) for ${active.id}`;
+      }
+    }
+  }, 800);
+}
+
+subscribe(render);
+
+document.addEventListener('DOMContentLoaded', async () => {
+  appState.firebaseStatus = await initFirebaseOptional();
+  render();
+  startFleetSimulation();
+  await handleRunOrchestration();
+  latestTestResults = await executeAllAutomatedTests();
+  render();
+});
+
+})();
+
+  </script>
+</body>
+</html>
