@@ -4,14 +4,12 @@ import { initFirebaseOptional } from './services/firebaseService.js';
 import { ORDER_STATUS } from './services/orderService.js';
 import { TacticalMapService } from './services/mapService.js';
 import { executeAllAutomatedTests } from './utils/testRunner.js';
-import {
-  executeSwarmOrchestration,
-  buildConsoleHandlers,
-  buildMapHandlers,
-  buildOrdersHandlers,
-  buildSuppliesHandlers,
-  buildRbacHandlers
-} from './controllers/actionHandlers.js';
+
+import { executeSwarmOrchestration, buildConsoleHandlers } from './controllers/consoleController.js';
+import { buildMapHandlers } from './controllers/mapController.js';
+import { buildOrdersHandlers } from './controllers/ordersController.js';
+import { buildSuppliesHandlers } from './controllers/suppliesController.js';
+import { buildRbacHandlers } from './controllers/accountController.js';
 
 import { renderStatusStrip } from './components/statusStrip.js';
 import { renderHeader } from './components/header.js';

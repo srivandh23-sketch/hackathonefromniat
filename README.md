@@ -50,13 +50,19 @@ relieflink-swarm/
 │   │   ├── hazardRouteAgent.js  # Compass — Hazard & Route Safety Agent
 │   │   └── coordinationAgent.js # Chief — Sequential orchestration & ranking
 │   ├── components/
-│   │   ├── icons.js             # Consistent 2px stroke inline SVG icon set
-│   │   ├── statusStrip.js       # Top operational strip (DEMO DATA + weather risk)
+│   │   ├── alertsChecklistSection.js # Separated notices, reports, rules & checklist
+│   │   ├── footer.js            # Prototype & emergency services disclaimer
 │   │   ├── header.js            # Brand mark, role selector, EN/Tamil switcher
+│   │   ├── icons.js             # Consistent 2px stroke inline SVG icon set
+│   │   ├── reliefCentresSection.js # Verified centre management & capacity guard
 │   │   ├── sidebar.js           # Desktop sidebar / mobile bottom tab bar
-│   │   └── footer.js            # Prototype & emergency services disclaimer
+│   │   └── statusStrip.js       # Top operational strip (DEMO DATA + weather risk)
 │   ├── controllers/
-│   │   └── actionHandlers.js    # Modular view controllers & privacy validation
+│   │   ├── accountController.js # Login, role switcher, DEMO reset & test triggers
+│   │   ├── consoleController.js # Swarm orchestration & order proposal handlers
+│   │   ├── mapController.js     # Area search, geolocation & hazard coordinates
+│   │   ├── ordersController.js  # Order transitions, GPS opt-in & volunteers
+│   │   └── suppliesController.js # Inventory, centres, weather & reports handlers
 │   ├── data/
 │   │   └── demoData.js          # Fictional DEMO DATA across all collections
 │   ├── pages/
